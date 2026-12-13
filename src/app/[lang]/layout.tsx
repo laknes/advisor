@@ -1,4 +1,5 @@
 import { DocumentLocale, LocaleProvider, PageTransition, PersianUiTranslator } from "@/components";
+import { InlineContentEditor } from "@/components/InlineContentEditor";
 import { use } from "react";
 
 export default function LocaleLayout({
@@ -16,6 +17,7 @@ export default function LocaleLayout({
       <DocumentLocale lang={lang} />
       <PersianUiTranslator enabled={lang === 'fa'} />
       <PageTransition>{children}</PageTransition>
+      <InlineContentEditor locale={lang} />
     </LocaleProvider>
   );
 }

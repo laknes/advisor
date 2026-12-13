@@ -11,6 +11,7 @@ import { motion } from 'framer-motion';
 import { Activity, ArrowLeft, CheckCircle2, LineChart, ShieldCheck, Sparkles, TrendingUp, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthState } from '@/hooks/useAuthState';
+import { useInlineContent } from '@/components/InlineContentEditor';
 
 const fadeInUp = {
   initial: { opacity: 0, y: 24 },
@@ -129,6 +130,10 @@ export default function Home() {
   const [analyses, setAnalyses] = useState<Analysis[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [settings, setSettings] = useState<Record<string, any>>({});
+  const inlineContent = useInlineContent('/', {
+    'hero-subtitle': String(settings.hero_subtitle || ''),
+    'hero-title-suffix': isEnglish ? 'For volatile markets' : 'برای بازارهای پرنوسان',
+  }, isAuthenticated);
   const [loadError, setLoadError] = useState('');
   const [activeMarketWatchTab, setActiveMarketWatchTab] = useState<MarketWatchTabId>('all');
 
@@ -231,12 +236,14 @@ export default function Home() {
                 {(isEnglish && hasPersianText(String(settings.hero_title || ''))
                   ? 'Smart investment guidance'
                   : settings.hero_title) || (isEnglish ? 'Smart investment guidance' : 'مشاوره سرمایه‌گذاری هوشمند')}
-                <span className="block text-primary-100">{isEnglish ? 'For volatile markets' : 'برای بازارهای پرنوسان'}</span>
+                <span data-inline-edit="hero-title-suffix" data-inline-label={isEnglish ? 'Hero title suffix' : 'ادامه عنوان اصلی'} data-inline-original={isEnglish ? 'For volatile markets' : 'برای بازارهای پرنوسان'} data-inline-persistent="false" className="block text-primary-100">{inlineContent['hero-title-suffix'] || (isEnglish ? 'For volatile markets' : 'برای بازارهای پرنوسان')}</span>
               </motion.h1>
-              <motion.p variants={fadeInUp} className="max-w-2xl text-lg leading-9 text-slate-300 md:text-xl">
-                {(isEnglish && hasPersianText(String(settings.hero_subtitle || ''))
+              <motion.p variants={fadeInUp} data-inline-edit="hero-subtitle" data-inline-label={isEnglish ? 'Hero subtitle' : 'زیرعنوان صفحه اصلی'} data-inline-original={inlineContent['hero-subtitle'] || ((isEnglish && hasPersianText(String(settings.hero_subtitle || ''))
                   ? 'Track expert market analysis, portfolio management, and real-time signals in one clear, fast experience.'
-                  : settings.hero_subtitle) || (isEnglish ? 'Track expert market analysis, portfolio management, and real-time signals in one clear, fast experience.' : 'تحلیل‌های تخصصی، مدیریت پورتفو و دیدبان زنده بازار را در یک تجربه فارسی، سریع و شفاف دنبال کنید.')}
+                  : settings.hero_subtitle) || (isEnglish ? 'Track expert market analysis, portfolio management, and real-time signals in one clear, fast experience.' : 'تحلیل‌های تخصصی، مدیریت پورتفو و دیدبان زنده بازار را در یک تجربه فارسی، سریع و شفاف دنبال کنید.'))} data-inline-persistent="true" className="max-w-2xl text-lg leading-9 text-slate-300 md:text-xl">
+                {inlineContent['hero-subtitle'] || ((isEnglish && hasPersianText(String(settings.hero_subtitle || ''))
+                  ? 'Track expert market analysis, portfolio management, and real-time signals in one clear, fast experience.'
+                  : settings.hero_subtitle) || (isEnglish ? 'Track expert market analysis, portfolio management, and real-time signals in one clear, fast experience.' : 'تحلیل‌های تخصصی، مدیریت پورتفو و دیدبان زنده بازار را در یک تجربه فارسی، سریع و شفاف دنبال کنید.'))}
               </motion.p>
 
               <motion.div variants={fadeInUp} className="flex flex-col gap-4 sm:flex-row">
