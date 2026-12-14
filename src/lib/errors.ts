@@ -49,7 +49,7 @@ export class ConflictError extends AppError {
 export function formatZodError(error: ZodError): Record<string, string[]> {
   const formatted: Record<string, string[]> = {};
 
-  error.errors.forEach((err) => {
+  error.issues.forEach((err) => {
     const path = err.path.join('.');
     if (!formatted[path]) {
       formatted[path] = [];
