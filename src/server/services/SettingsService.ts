@@ -35,6 +35,7 @@ export const defaultSiteSettings = [
   { key: 'melipayamak_pattern_code', value: '', group: 'otp', label: 'Melipayamak pattern code', description: 'شناسه پترن (bodyId) ساخته‌شده در پنل برای ارسال کد یکبار مصرف.', type: 'text', isPublic: false },
   { key: 'sms_ir_api_key', value: '', group: 'otp', label: 'SMS.ir API key', description: 'کلید API پنل SMS.ir. مستندات: https://app.sms.ir/developer/index', type: 'password', isPublic: false },
   { key: 'sms_ir_template_id', value: '', group: 'otp', label: 'SMS.ir template ID', description: 'شناسه الگوی Verify ساخته‌شده در پنل SMS.ir برای ارسال کد یکبار مصرف.', type: 'text', isPublic: false },
+  { key: 'sms_ir_parameter_name', value: 'Code', group: 'otp', label: 'SMS.ir template parameter name', description: 'نام دقیق متغیر کد در قالب پنل SMS.ir، بدون # (مثلاً Code برای قالب #Code#).', type: 'text', isPublic: false },
   { key: 'ippanel_api_key', value: '', group: 'otp', label: 'IPPanel API key', description: 'کلید API پنل IPPanel. مستندات: https://ippanel.com/', type: 'password', isPublic: false },
   { key: 'ippanel_originator', value: '', group: 'otp', label: 'IPPanel sender line', description: 'شماره خط ارسال‌کننده پیامک ثبت‌شده در پنل IPPanel.', type: 'text', isPublic: false },
   { key: 'ippanel_pattern_code', value: '', group: 'otp', label: 'IPPanel pattern code', description: 'شناسه الگوی پیامک ساخته‌شده در پنل IPPanel برای ارسال کد یکبار مصرف.', type: 'text', isPublic: false },

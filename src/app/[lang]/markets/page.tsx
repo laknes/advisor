@@ -39,7 +39,6 @@ const staggerContainer = {
 
 const marketTabsFa = [
   { id: 'all', label: 'همه بازارها' },
-  { id: 'iran-stocks', label: 'بورس ایران' },
   { id: 'forex', label: 'فارکس' },
   { id: 'gold', label: 'طلا و فلزات' },
   { id: 'currency', label: 'ارزها' },
@@ -47,7 +46,6 @@ const marketTabsFa = [
 
 const marketTabsEn = [
   { id: 'all', label: 'All markets' },
-  { id: 'iran-stocks', label: 'Iran stocks' },
   { id: 'forex', label: 'Forex' },
   { id: 'gold', label: 'Gold & metals' },
   { id: 'currency', label: 'Currencies' },
@@ -90,7 +88,7 @@ export default function MarketsPage() {
     ])
       .then(([marketData, analysisData]) => {
         if (!mounted) return;
-        setMarkets(marketData.markets);
+        setMarkets(marketData.markets.filter((market) => market.slug !== 'iran-stocks'));
         setAnalyses(analysisData.analyses);
         setLoadError('');
       })
@@ -147,7 +145,7 @@ export default function MarketsPage() {
                 {isEnglish ? 'Core investment markets' : 'بازارهای اصلی سرمایه‌گذاری'}
               </motion.h1>
               <motion.p variants={fadeInUp} className="max-w-2xl text-lg leading-9 text-slate-300 md:text-xl">
-                {isEnglish ? 'Track prices, daily moves, and selected analysis across stocks, forex, gold, and currencies in one unified view.' : 'قیمت‌ها، تغییرات روزانه و تحلیل‌های منتخب بورس، فارکس، طلا و ارز را در یک نمای یکپارچه دنبال کنید.'}
+                {isEnglish ? 'Track prices, daily moves, and selected analysis across forex, gold, and currencies in one unified view.' : 'قیمت‌ها، تغییرات روزانه و تحلیل‌های منتخب فارکس، طلا و ارز را در یک نمای یکپارچه دنبال کنید.'}
               </motion.p>
 
               <motion.div variants={fadeInUp} className="grid grid-cols-1 gap-3 sm:grid-cols-3">

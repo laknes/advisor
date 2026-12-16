@@ -8,7 +8,6 @@ import { apiDelete, apiGet, apiPost, apiPut } from '@/lib/apiClient';
 import type { Market, Portfolio, Position, Price } from '@/lib/types';
 
 const assetTypes = [
-  { value: 'stock', label: 'بورس ایران' },
   { value: 'crypto', label: 'رمز ارز' },
   { value: 'forex', label: 'جفت ارزها' },
   { value: 'gold', label: 'طلا ریال' },

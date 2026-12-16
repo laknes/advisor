@@ -50,7 +50,6 @@ const billingLabel = (locale: 'fa' | 'en', value: string) => {
 
 const MARKET_WATCH_TABS = [
   { id: 'all', label: 'All Markets' },
-  { id: 'stocks', label: 'Iran Stocks' },
   { id: 'forex', label: 'Forex' },
   { id: 'metals', label: 'Gold & Metals' },
   { id: 'currency', label: 'Currencies' },
@@ -58,7 +57,6 @@ const MARKET_WATCH_TABS = [
 
 const MARKET_WATCH_TABS_FA = [
   { id: 'all', label: 'همه بازارها' },
-  { id: 'stocks', label: 'بورس ایران' },
   { id: 'forex', label: 'فارکس' },
   { id: 'metals', label: 'طلا و فلزات' },
   { id: 'currency', label: 'ارزها' },
@@ -71,7 +69,6 @@ const getMarketWatchTabs = (locale: 'fa' | 'en') => locale === 'en' ? MARKET_WAT
 const getMarketWatchTab = (price: Price): MarketWatchTabId => {
   const symbol = price.symbol.toUpperCase();
 
-  if (symbol.includes('TEPIX') || symbol.includes('TSE') || symbol.includes('IRX')) return 'stocks';
   if (symbol.includes('XAU') || symbol.includes('GOLD') || symbol.includes('XAG') || symbol.includes('SILVER')) return 'metals';
   if (symbol.includes('/')) {
     if (symbol.includes('IRR') || symbol.includes('IRT') || symbol.includes('TOMAN')) return 'currency';
@@ -152,7 +149,7 @@ export default function Home() {
         const errors: string[] = [];
 
         if (marketData.status === 'fulfilled') {
-          setMarkets(marketData.value.markets || []);
+          setMarkets((marketData.value.markets || []).filter((market) => market.slug !== 'iran-stocks'));
         } else {
           setMarkets([]);
           errors.push(isEnglish ? 'markets' : 'دریافت بازارها');
@@ -367,7 +364,7 @@ export default function Home() {
 
         <section className="py-16 md:py-24">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <SectionTitle title={isEnglish ? 'Market watch' : 'دیدبان بازار'} subtitle={isEnglish ? 'Follow real-time prices for stocks, forex, gold and major currencies in a fast, readable table.' : 'قیمت‌های لحظه‌ای سهام، فارکس، طلا و ارزهای مهم را در یک جدول سریع و خوانا دنبال کنید.'} />
+            <SectionTitle title={isEnglish ? 'Market watch' : 'دیدبان بازار'} subtitle={isEnglish ? 'Follow real-time prices for forex, gold and major currencies in a fast, readable table.' : 'قیمت‌های لحظه‌ای فارکس، طلا و ارزهای مهم را در یک جدول سریع و خوانا دنبال کنید.'} />
             <div className="mb-8 flex justify-center overflow-x-auto pb-2">
               <div className="glass-soft flex rounded-lg p-1.5" role="tablist" aria-label={isEnglish ? 'Market watch filters' : 'فیلتر دیدبان بازار'}>
                 {tabs.map((tab) => {
@@ -451,7 +448,7 @@ export default function Home() {
                 )}
               </div>
             </Card>
-            <p className="mt-6 text-center text-sm font-medium text-slate-400">{isEnglish ? 'Data updates in real time; the displayed markets include Tehran stocks, forex, gold and currencies.' : 'داده‌ها به‌صورت لحظه‌ای به‌روزرسانی می‌شوند؛ بازارهای نمایش‌داده‌شده شامل بورس تهران، فارکس، طلای جهانی و ارزها هستند.'}</p>
+            <p className="mt-6 text-center text-sm font-medium text-slate-400">{isEnglish ? 'Data updates in real time; the displayed markets include forex, gold and currencies.' : 'داده‌ها به‌صورت لحظه‌ای به‌روزرسانی می‌شوند؛ بازارهای نمایش‌داده‌شده شامل فارکس، طلای جهانی و ارزها هستند.'}</p>
           </div>
         </section>
 

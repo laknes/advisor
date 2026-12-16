@@ -60,9 +60,6 @@ export default function AnalysesPage() {
             همه بازارها
           </Button>
           <Button variant="outline" size="sm">
-            بورس ایران
-          </Button>
-          <Button variant="outline" size="sm">
             جفت ارزها
           </Button>
           <Button variant="outline" size="sm">

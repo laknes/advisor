@@ -19,8 +19,8 @@ function safeFilename(value: string) {
 async function readUpload(filename: string) {
   const safeName = safeFilename(filename);
   const candidates = [
-    path.join(process.cwd(), 'uploads', 'analyses', safeName),
     path.join(process.cwd(), 'public', 'uploads', 'analyses', safeName),
+    path.join(process.cwd(), 'uploads', 'analyses', safeName),
   ];
 
   for (const candidate of candidates) {

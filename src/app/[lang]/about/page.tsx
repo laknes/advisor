@@ -84,7 +84,6 @@ const process = [
 ];
 
 const markets = [
-  { icon: LineChart, title: 'بورس ایران', text: 'رصد شاخص کل، صنایع اثرگذار و نمادهای مهم بازار سرمایه.' },
   { icon: Globe2, title: 'فارکس', text: 'تحلیل جفت‌ارزهای اصلی، روند دلار جهانی و نقاط حساس معاملاتی.' },
   { icon: Sparkles, title: 'طلا و فلزات', text: 'بررسی اونس جهانی، طلا، سطوح حمایتی و سناریوهای ریسک‌گریز.' },
   { icon: WalletCards, title: 'ارز و کریپتو', text: 'پیگیری ارزهای مهم، جریان نقدینگی و فرصت‌های چنددارایی.' },
@@ -158,7 +157,6 @@ export default function AboutPage() {
 
   const localizedMarkets = isEnglish
     ? [
-        { icon: LineChart, title: 'Iran Stocks', text: 'Track market index, key sectors, and high-impact symbols.' },
         { icon: Globe2, title: 'Forex', text: 'Analyze major currency pairs, USD trend, and key trading zones.' },
         { icon: Sparkles, title: 'Gold & Metals', text: 'Review global spot gold, support zones, and risk-off scenarios.' },
         { icon: WalletCards, title: 'Currencies & Crypto', text: 'Monitor major currencies, liquidity flow, and multi-asset opportunities.' },

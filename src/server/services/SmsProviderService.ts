@@ -36,15 +36,21 @@ async function sendViaMelipayamak(phone: string, code: string, settings: Record<
 async function sendViaSmsIr(phone: string, code: string, settings: Record<string, unknown>): Promise<SendResult> {
   const apiKey = asString(settings.sms_ir_api_key);
   const templateId = asString(settings.sms_ir_template_id);
+  const parameterName = asString(settings.sms_ir_parameter_name) || 'Code';
   if (!apiKey || !templateId) return { ok: false, error: 'SMS.ir API key or template ID is not configured' };
+
+  const numericTemplateId = Number(templateId);
+  if (!Number.isInteger(numericTemplateId) || numericTemplateId <= 0) {
+    return { ok: false, error: 'SMS.ir template ID must be a positive integer' };
+  }
 
   const response = await fetch('https://api.sms.ir/v1/send/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-API-KEY': apiKey },
     body: JSON.stringify({
       mobile: phone,
-      templateId: Number(templateId),
-      parameters: [{ name: 'CODE', value: code }],
+      templateId: numericTemplateId,
+      parameters: [{ name: parameterName, value: code }],
     }),
   });
   if (!response.ok) return { ok: false, error: `SMS.ir responded with HTTP ${response.status}` };

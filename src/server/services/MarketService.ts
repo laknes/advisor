@@ -8,6 +8,7 @@ export class MarketService {
    */
   static async getAllMarkets() {
     const markets = await prisma.market.findMany({
+      where: { slug: { not: 'iran-stocks' } },
       orderBy: { name: 'asc' },
       include: {
         prices: {

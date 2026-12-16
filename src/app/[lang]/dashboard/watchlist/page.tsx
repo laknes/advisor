@@ -26,7 +26,7 @@ export default function WatchlistPage() {
   const priceBySymbol = useMemo(() => new Map(prices.map((price) => [price.symbol.toUpperCase(), price])), [prices]);
   const userAssets = (portfolio?.positions || []).map((position) => ({
     symbol: position.symbol,
-    name: position.type === 'stock' ? 'بورس ایران' : position.type === 'crypto' ? 'رمز ارز' : position.type === 'forex' ? 'جفت ارزها' : position.type === 'gold' ? 'طلا ریال' : 'ارز',
+    name: position.type === 'stock' ? 'سهام' : position.type === 'crypto' ? 'رمز ارز' : position.type === 'forex' ? 'جفت ارزها' : position.type === 'gold' ? 'طلا ریال' : 'ارز',
     price: priceBySymbol.get(position.symbol.toUpperCase()),
   }));
   const suggestedPrices = prices.filter((price) => !userAssets.some((asset) => asset.symbol.toUpperCase() === price.symbol.toUpperCase())).slice(0, 8);
