@@ -43,6 +43,10 @@ NODE_BIN=""
 NPM_BIN=""
 NPX_BIN=""
 NODE_BIN_DIR=""
+PREVIOUS_DEPENDENCIES_DIR=""
+PREVIOUS_BUILD_DIR=""
+PREVIOUS_NGINX_CONFIG_PATH=""
+PREVIOUS_NGINX_CONFIG_EXISTS="false"
 
 log() {
   printf '\033[1;35m[install]\033[0m %s\n' "$*"
@@ -721,9 +725,10 @@ install_app_dependencies() {
 
   if [[ -d "${APP_DIR}/node_modules" ]]; then
     mv "${APP_DIR}/node_modules" "$previous_dependencies"
+    PREVIOUS_DEPENDENCIES_DIR="$previous_dependencies"
   fi
   mv "${dependency_stage}/node_modules" "${APP_DIR}/node_modules"
-  rm -rf "$dependency_stage" "$previous_dependencies"
+  rm -rf "$dependency_stage"
 }
 
 test_database_connection() {
@@ -824,12 +829,51 @@ build_app() {
 
   mkdir -p "${staging_dir}/static"
   cp -an "${previous_static_dir}/." "${staging_dir}/static/" || true
-  rm -rf "${APP_DIR}/.next.previous"
+  PREVIOUS_BUILD_DIR="${APP_DIR}/.next.previous"
+  rm -rf "$PREVIOUS_BUILD_DIR"
   if [[ -d "${APP_DIR}/.next" ]]; then
-    mv "${APP_DIR}/.next" "${APP_DIR}/.next.previous"
+    mv "${APP_DIR}/.next" "$PREVIOUS_BUILD_DIR"
   fi
   mv "$staging_dir" "${APP_DIR}/.next"
-  rm -rf "${APP_DIR}/.next.previous" "$previous_static_dir"
+  rm -rf "$previous_static_dir"
+}
+
+rollback_update() {
+  warn "The updated app did not pass its local health check; restoring the previous release"
+  systemctl stop "${APP_NAME}.service" || true
+
+  if [[ -n "$PREVIOUS_BUILD_DIR" && -d "$PREVIOUS_BUILD_DIR" ]]; then
+    rm -rf "${APP_DIR}/.next.failed"
+    [[ ! -d "${APP_DIR}/.next" ]] || mv "${APP_DIR}/.next" "${APP_DIR}/.next.failed"
+    mv "$PREVIOUS_BUILD_DIR" "${APP_DIR}/.next"
+  fi
+
+  if [[ -n "$PREVIOUS_DEPENDENCIES_DIR" && -d "$PREVIOUS_DEPENDENCIES_DIR" ]]; then
+    rm -rf "${APP_DIR}/node_modules.failed"
+    [[ ! -d "${APP_DIR}/node_modules" ]] || mv "${APP_DIR}/node_modules" "${APP_DIR}/node_modules.failed"
+    mv "$PREVIOUS_DEPENDENCIES_DIR" "${APP_DIR}/node_modules"
+  fi
+
+  if [[ -n "$PREVIOUS_NGINX_CONFIG_PATH" ]]; then
+    local nginx_site="/etc/nginx/sites-available/${APP_NAME}"
+    if [[ "$PREVIOUS_NGINX_CONFIG_EXISTS" == "true" ]]; then
+      cp -a "$PREVIOUS_NGINX_CONFIG_PATH" "$nginx_site"
+    else
+      rm -f "$nginx_site" "/etc/nginx/sites-enabled/${APP_NAME}"
+    fi
+    if nginx -t; then
+      systemctl reload nginx || true
+    fi
+  fi
+
+  systemctl start "${APP_NAME}.service" || true
+  rm -rf "${APP_DIR}/.next.failed" "${APP_DIR}/node_modules.failed"
+}
+
+finalize_update() {
+  [[ -z "$PREVIOUS_BUILD_DIR" ]] || rm -rf "$PREVIOUS_BUILD_DIR"
+  [[ -z "$PREVIOUS_DEPENDENCIES_DIR" ]] || rm -rf "$PREVIOUS_DEPENDENCIES_DIR"
+  [[ -z "$PREVIOUS_NGINX_CONFIG_PATH" ]] || rm -f "$PREVIOUS_NGINX_CONFIG_PATH"
 }
 
 create_systemd_service() {
@@ -894,7 +938,56 @@ configure_nginx() {
   fi
 
   log "Configuring Nginx reverse proxy for ${server_names}"
-  cat > "/etc/nginx/sites-available/${APP_NAME}" <<EOF
+  local nginx_site="/etc/nginx/sites-available/${APP_NAME}"
+  local certificate_dir="/etc/letsencrypt/live/${DOMAIN}"
+  local use_existing_ssl="false"
+  if [[ "$INSTALL_MODE" == "update" && -z "$PREVIOUS_NGINX_CONFIG_PATH" ]]; then
+    PREVIOUS_NGINX_CONFIG_PATH="${APP_DIR}/.nginx-${APP_NAME}.previous-$$"
+    if [[ -f "$nginx_site" ]]; then
+      cp -a "$nginx_site" "$PREVIOUS_NGINX_CONFIG_PATH"
+      PREVIOUS_NGINX_CONFIG_EXISTS="true"
+    fi
+  fi
+  if [[ "$SKIP_SSL" == "true" && -s "${certificate_dir}/fullchain.pem" && -s "${certificate_dir}/privkey.pem" ]]; then
+    use_existing_ssl="true"
+    log "Preserving existing TLS certificate because --skip-ssl was requested"
+  fi
+
+  if [[ "$use_existing_ssl" == "true" ]]; then
+    cat > "$nginx_site" <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${server_names};
+    return 301 https://\$host\$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name ${server_names};
+
+    ssl_certificate ${certificate_dir}/fullchain.pem;
+    ssl_certificate_key ${certificate_dir}/privkey.pem;
+    client_max_body_size 90m;
+    proxy_connect_timeout 30s;
+    proxy_send_timeout 120s;
+    proxy_read_timeout 120s;
+
+    location / {
+        proxy_pass http://127.0.0.1:${PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Connection "";
+    }
+}
+EOF
+  else
+    cat > "$nginx_site" <<EOF
 server {
     listen 80;
     listen [::]:80;
@@ -917,6 +1010,7 @@ server {
     }
 }
 EOF
+  fi
 
   ln -sfn "/etc/nginx/sites-available/${APP_NAME}" "/etc/nginx/sites-enabled/${APP_NAME}"
   rm -f /etc/nginx/sites-enabled/default
@@ -976,9 +1070,11 @@ configure_firewall() {
 health_check() {
   log "Running local health check"
   sleep 5
+  local app_healthy="true"
   if curl -fsS --max-time 15 "http://127.0.0.1:${PORT}/fa" >/dev/null; then
     log "Local app health check passed"
   else
+    app_healthy="false"
     warn "Local app health check failed. Inspect logs with: journalctl -u ${APP_NAME} -f"
     systemctl --no-pager --full status "${APP_NAME}" || true
     journalctl -u "${APP_NAME}" -n 80 --no-pager || true
@@ -986,13 +1082,25 @@ health_check() {
 
   if [[ "$SKIP_NGINX" != "true" && -n "$DOMAIN" ]]; then
     local nginx_status
-    nginx_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "http://${DOMAIN}/fa" || true)"
+    nginx_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --resolve "${DOMAIN}:80:127.0.0.1" "http://${DOMAIN}/fa" || true)"
     if [[ "$nginx_status" == "200" || "$nginx_status" == "307" || "$nginx_status" == "308" ]]; then
       log "Public Nginx health check passed with HTTP ${nginx_status}"
     else
       warn "Public Nginx health check returned HTTP ${nginx_status:-000}. Check server_name, DNS, and proxy_pass."
       nginx -t || true
       journalctl -u nginx -n 80 --no-pager || true
+    fi
+
+    if [[ -s "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" && -s "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" ]]; then
+      local https_status
+      https_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/fa" || true)"
+      if [[ "$https_status" == "200" || "$https_status" == "307" || "$https_status" == "308" ]]; then
+        log "Public HTTPS health check passed with HTTP ${https_status}"
+      else
+        app_healthy="false"
+        warn "Public HTTPS health check returned HTTP ${https_status:-000}. Check the TLS certificate and Nginx proxy."
+        journalctl -u nginx -n 80 --no-pager || true
+      fi
     fi
   fi
 
@@ -1019,6 +1127,8 @@ health_check() {
   else
     warn "Public settings endpoint returned HTTP ${settings_status:-000}. Contact menu settings may not load."
   fi
+
+  [[ "$app_healthy" == "true" ]]
 }
 
 print_summary() {
@@ -1027,7 +1137,9 @@ print_summary() {
     public_url="$APP_BASE_URL"
   elif [[ -n "$DOMAIN" ]]; then
     public_url="http://${DOMAIN}"
-    [[ "$SKIP_SSL" != "true" ]] && public_url="https://${DOMAIN}"
+    if [[ "$SKIP_SSL" != "true" || ( -s "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" && -s "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" ) ]]; then
+      public_url="https://${DOMAIN}"
+    fi
   else
     public_url="http://SERVER_IP:${PORT}"
   fi
@@ -1094,7 +1206,11 @@ main() {
       configure_firewall
       configure_ssl
     fi
-    health_check
+    if ! health_check; then
+      rollback_update
+      die "The updated release failed its local health check. The previous release was restored; inspect journalctl -u ${APP_NAME} for details."
+    fi
+    finalize_update
     print_summary
     return
   fi
