@@ -24,6 +24,11 @@ JWT_SECRET="${JWT_SECRET:-}"
 DB_NAME="${DB_NAME:-portfolio_advisor}"
 DB_USER="${DB_USER:-portfolio_advisor}"
 DB_PASS="${DB_PASS:-}"
+LOCAL_DB_REUSE="false"
+LOCAL_DB_NEW="false"
+LOCAL_DB_PORT="5432"
+EXISTING_LOCAL_DATABASES=()
+EXISTING_LOCAL_ROLES=()
 STRIPE_PUBLIC_KEY="${STRIPE_PUBLIC_KEY:-}"
 STRIPE_SECRET_KEY="${STRIPE_SECRET_KEY:-}"
 SMTP_HOST="${SMTP_HOST:-}"
@@ -79,7 +84,7 @@ Options:
   --app-dir PATH              App directory. Defaults to directory containing install.bash
   --app-user USER             Linux user that runs the app. Defaults to SUDO_USER/current user
   --port PORT                 Local Next.js port. Default: 3000
-  --database-url URL          Existing PostgreSQL DATABASE_URL. If omitted, installer creates local PostgreSQL
+  --database-url URL          PostgreSQL DATABASE_URL. Interactive install can also select an existing local database
                              In --update mode, this replaces the configured production database URL
   --nextauth-secret SECRET    Optional existing NextAuth secret. Auto-generated if omitted
   --jwt-secret SECRET         Optional existing JWT secret. Auto-generated if omitted
@@ -275,17 +280,44 @@ prompt_if_needed() {
     APP_BASE_URL="${input_base_url:-$suggested_base_url}"
   fi
 
-  if [[ -z "$DATABASE_URL" ]]; then
-    read -r -p "Existing PostgreSQL DATABASE_URL (leave empty to create local PostgreSQL automatically): " input_database_url
-    DATABASE_URL="${input_database_url:-}"
-  fi
+  select_database_source
 
   if [[ -z "$DATABASE_URL" ]]; then
-    read -r -p "Local database name [${DB_NAME}]: " input_db_name
-    DB_NAME="${input_db_name:-$DB_NAME}"
+    if [[ "$LOCAL_DB_NEW" == "true" && "${#EXISTING_LOCAL_DATABASES[@]}" -gt 0 ]]; then
+      local suggested_db_name="${DB_NAME}_new"
+      local suffix=2
+      while local_database_exists "$suggested_db_name"; do
+        suggested_db_name="${DB_NAME}_new_${suffix}"
+        suffix=$((suffix + 1))
+      done
+      read -r -p "New local database name [${suggested_db_name}]: " input_db_name
+      DB_NAME="${input_db_name:-$suggested_db_name}"
+      while local_database_exists "$DB_NAME"; do
+        warn "Database '${DB_NAME}' already exists. Choose another name or select it from the reuse menu."
+        read -r -p "New local database name: " DB_NAME
+      done
+    else
+      read -r -p "Local database name [${DB_NAME}]: " input_db_name
+      DB_NAME="${input_db_name:-$DB_NAME}"
+    fi
 
-    read -r -p "Local database user [${DB_USER}]: " input_db_user
-    DB_USER="${input_db_user:-$DB_USER}"
+    if [[ "$LOCAL_DB_NEW" == "true" && "${#EXISTING_LOCAL_ROLES[@]}" -gt 0 ]]; then
+      local suggested_db_user="${DB_USER}_new"
+      local user_suffix=2
+      while local_role_exists "$suggested_db_user"; do
+        suggested_db_user="${DB_USER}_new_${user_suffix}"
+        user_suffix=$((user_suffix + 1))
+      done
+      read -r -p "New local database username [${suggested_db_user}]: " input_db_user
+      DB_USER="${input_db_user:-$suggested_db_user}"
+      while local_role_exists "$DB_USER"; do
+        warn "Database role '${DB_USER}' already exists. Choose another username or reuse its database."
+        read -r -p "New local database username: " DB_USER
+      done
+    else
+      read -r -p "Local database user [${DB_USER}]: " input_db_user
+      DB_USER="${input_db_user:-$DB_USER}"
+    fi
 
     if [[ -z "$DB_PASS" ]]; then
       read -r -s -p "Local database password (leave empty to auto-generate): " input_db_pass
@@ -355,6 +387,115 @@ prompt_if_needed() {
   fi
 }
 
+discover_existing_local_databases() {
+  EXISTING_LOCAL_DATABASES=()
+  EXISTING_LOCAL_ROLES=()
+  command -v psql >/dev/null 2>&1 || return 0
+  if ! sudo -u postgres psql -X -A -t -d postgres -c 'SELECT 1' >/dev/null 2>&1; then
+    if command -v pg_lsclusters >/dev/null 2>&1 && [[ -n "$(pg_lsclusters --no-header 2>/dev/null || true)" ]]; then
+      systemctl start postgresql >/dev/null 2>&1 || return 0
+    else
+      return 0
+    fi
+  fi
+  sudo -u postgres psql -X -A -t -d postgres -c 'SELECT 1' >/dev/null 2>&1 || return 0
+
+  local database_names discovered_port
+  database_names="$(sudo -u postgres psql -X -A -t -d postgres -c "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate AND datname <> 'postgres' ORDER BY datname;")" || return 0
+  while IFS= read -r database_name; do
+    [[ -n "$database_name" ]] && EXISTING_LOCAL_DATABASES+=("$database_name")
+  done <<< "$database_names"
+
+  local role_names
+  role_names="$(sudo -u postgres psql -X -A -t -d postgres -c "SELECT rolname FROM pg_roles WHERE rolcanlogin AND rolname <> 'postgres' AND rolname NOT LIKE 'pg_%' ORDER BY rolname;")" || return 0
+  while IFS= read -r role_name; do
+    [[ -n "$role_name" ]] && EXISTING_LOCAL_ROLES+=("$role_name")
+  done <<< "$role_names"
+
+  discovered_port="$(sudo -u postgres psql -X -A -t -d postgres -c 'SHOW port' 2>/dev/null | tr -d '[:space:]' || true)"
+  if [[ "$discovered_port" =~ ^[0-9]+$ ]]; then
+    LOCAL_DB_PORT="$discovered_port"
+  fi
+}
+
+local_database_exists() {
+  local candidate="$1"
+  local database_name
+  for database_name in "${EXISTING_LOCAL_DATABASES[@]}"; do
+    [[ "$database_name" == "$candidate" ]] && return 0
+  done
+  return 1
+}
+
+local_role_exists() {
+  local candidate="$1"
+  local role_name
+  for role_name in "${EXISTING_LOCAL_ROLES[@]}"; do
+    [[ "$role_name" == "$candidate" ]] && return 0
+  done
+  return 1
+}
+
+select_database_source() {
+  [[ -n "$DATABASE_URL" ]] && return 0
+
+  discover_existing_local_databases
+  if [[ "${#EXISTING_LOCAL_DATABASES[@]}" -gt 0 ]]; then
+    printf '\nExisting local PostgreSQL databases:\n'
+    local index=1
+    for database_name in "${EXISTING_LOCAL_DATABASES[@]}"; do
+      printf '  %s) Reuse %s\n' "$index" "$database_name"
+      index=$((index + 1))
+    done
+    printf '  n) Create a new local database\n'
+    printf '  e) Use an external PostgreSQL URL\n'
+    read -r -p "Select database [n]: " database_choice
+    database_choice="${database_choice:-n}"
+
+    if [[ "$database_choice" =~ ^[0-9]+$ ]] && (( database_choice >= 1 && database_choice <= ${#EXISTING_LOCAL_DATABASES[@]} )); then
+      DB_NAME="${EXISTING_LOCAL_DATABASES[$((database_choice - 1))]}"
+      read -r -p "Database username [${DB_USER}]: " input_db_user
+      DB_USER="${input_db_user:-$DB_USER}"
+      while [[ -z "$DB_PASS" ]]; do
+        read -r -s -p "Password for ${DB_USER}: " DB_PASS
+        printf '\n'
+        [[ -n "$DB_PASS" ]] || warn "A password is required to verify access to the selected database."
+      done
+
+      if ! PGPASSWORD="$DB_PASS" psql -X -h 127.0.0.1 -p "$LOCAL_DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -Atqc 'SELECT current_database()' >/dev/null; then
+        die "Could not connect to selected local database '${DB_NAME}' with the supplied username/password. No schema changes were made."
+      fi
+
+      local encoded_user encoded_password encoded_database
+      encoded_user="$(url_encode "$DB_USER")"
+      encoded_password="$(url_encode "$DB_PASS")"
+      encoded_database="$(url_encode "$DB_NAME")"
+      DATABASE_URL="postgresql://${encoded_user}:${encoded_password}@127.0.0.1:${LOCAL_DB_PORT}/${encoded_database}"
+      LOCAL_DB_REUSE="true"
+      MANAGED_POSTGRES="true"
+      log "Verified access to existing local database '${DB_NAME}' as '${DB_USER}'"
+      return 0
+    fi
+
+    case "$database_choice" in
+      n|N) LOCAL_DB_NEW="true"; return 0 ;;
+      e|E)
+        read -r -p "PostgreSQL DATABASE_URL: " DATABASE_URL
+        [[ -n "$DATABASE_URL" ]] || die "A PostgreSQL URL is required for external database mode."
+        return 0
+        ;;
+      *) die "Choose a listed database number, n for a new database, or e for an external database." ;;
+    esac
+  fi
+
+  printf '\nNo existing local PostgreSQL databases were detected.\n'
+  read -r -p "Use external PostgreSQL DATABASE_URL? [y/N]: " use_external_database
+  if [[ "$use_external_database" =~ ^[Yy]$ ]]; then
+    read -r -p "PostgreSQL DATABASE_URL: " DATABASE_URL
+    [[ -n "$DATABASE_URL" ]] || die "A PostgreSQL URL is required for external database mode."
+  fi
+}
+
 validate_inputs() {
   if [[ "$INSTALL_MODE" != "install" && "$INSTALL_MODE" != "update" ]]; then
     die "INSTALL_MODE must be either install or update."
@@ -416,7 +557,7 @@ random_db_password() {
 }
 
 url_encode() {
-  node -e "process.stdout.write(encodeURIComponent(process.argv[1]))" "$1"
+  python3 -c 'import sys; from urllib.parse import quote; print(quote(sys.argv[1], safe=""))' "$1"
 }
 
 shell_quote() {
@@ -556,6 +697,13 @@ ensure_swap() {
 }
 
 setup_postgres() {
+  if [[ "$LOCAL_DB_REUSE" == "true" ]]; then
+    log "Reusing the selected local PostgreSQL database without changing its database role or password"
+    MANAGED_POSTGRES="true"
+    systemctl enable --now postgresql
+    return
+  fi
+
   if [[ -n "$DATABASE_URL" ]]; then
     log "Using provided DATABASE_URL; skipping local PostgreSQL setup"
     return
@@ -564,6 +712,24 @@ setup_postgres() {
   log "Configuring PostgreSQL database"
   MANAGED_POSTGRES="true"
   systemctl enable --now postgresql
+
+  if [[ ! "$DB_NAME" =~ ^[A-Za-z_][A-Za-z0-9_-]{0,62}$ ]]; then
+    die "Local database names must start with a letter or underscore and contain only letters, numbers, underscores, or hyphens (up to 63 characters)."
+  fi
+  if [[ ! "$DB_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]{0,62}$ ]]; then
+    die "Local database usernames must start with a letter or underscore and contain only letters, numbers, underscores, or hyphens (up to 63 characters)."
+  fi
+
+  local database_exists role_exists
+  database_exists="$(sudo -u postgres psql -X -A -t -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}' LIMIT 1;")"
+  if [[ "$database_exists" == "1" ]]; then
+    die "Local database '${DB_NAME}' already exists. Select it from the reuse menu or choose a different name; existing databases are never reused implicitly."
+  fi
+
+  role_exists="$(sudo -u postgres psql -X -A -t -d postgres -c "SELECT 1 FROM pg_roles WHERE rolname = '${DB_USER}' LIMIT 1;")"
+  if [[ "$role_exists" == "1" ]]; then
+    die "Local role '${DB_USER}' already exists. To protect existing projects, choose its database from the reuse menu or choose a new username; existing role passwords are never reset implicitly."
+  fi
 
   if [[ -z "$DB_PASS" ]]; then
     DB_PASS="$(random_db_password)"
@@ -577,8 +743,6 @@ DO \$\$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${DB_USER}') THEN
     CREATE ROLE "${DB_USER}" LOGIN PASSWORD '${escaped_pass}';
-  ELSE
-    ALTER ROLE "${DB_USER}" WITH LOGIN PASSWORD '${escaped_pass}';
   END IF;
 END
 \$\$;
@@ -747,6 +911,31 @@ test_database_connection() {
   fi
 }
 
+backup_selected_local_database() {
+  [[ "$LOCAL_DB_REUSE" == "true" ]] || return 0
+
+  local backup_dir database_file backup_file
+  backup_dir="/var/backups/${APP_NAME}/postgresql"
+  database_file="$(url_encode "$DB_NAME")"
+  backup_file="${backup_dir}/${database_file}-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump"
+  install -d -m 0700 "$backup_dir"
+  umask 077
+
+  log "Backing up selected local database before applying schema changes"
+  if ! PGPASSWORD="$DB_PASS" pg_dump \
+    --host 127.0.0.1 \
+    --port "$LOCAL_DB_PORT" \
+    --username "$DB_USER" \
+    --format custom \
+    --file "$backup_file" \
+    "$DB_NAME"; then
+    rm -f "$backup_file"
+    die "Could not back up selected database '${DB_NAME}'. Schema changes were not applied."
+  fi
+  chmod 0600 "$backup_file"
+  log "Database backup saved to ${backup_file}"
+}
+
 setup_prisma() {
   log "Validating Prisma schema, generating client, and applying schema"
   cd "$APP_DIR"
@@ -759,6 +948,7 @@ setup_prisma() {
   sudo -u "$APP_USER" env "PATH=${NODE_BIN_DIR}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "$NPX_BIN" prisma validate
   sudo -u "$APP_USER" env "PATH=${NODE_BIN_DIR}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "$NPX_BIN" prisma generate
   test_database_connection
+  backup_selected_local_database
 
   if [[ "$INSTALL_MODE" == "update" ]]; then
     log "Update mode: existing database detected from DATABASE_URL; applying schema changes only"
@@ -771,8 +961,8 @@ setup_prisma() {
 
 seed_production_data() {
   resolve_node_tools
-  if [[ "$INSTALL_MODE" == "update" && -z "$ADMIN_PASSWORD" ]]; then
-    warn "Update mode: no admin password provided; seeding baseline data and contact settings without changing admin users."
+  if [[ "$LOCAL_DB_REUSE" == "true" || ( "$INSTALL_MODE" == "update" && -z "$ADMIN_PASSWORD" ) ]]; then
+    warn "Existing database selected or update mode: preserving existing admin users while seeding baseline data and contact settings."
     log "Seeding baseline markets, plans, and contact/support settings"
     cd "$APP_DIR"
     set -a
