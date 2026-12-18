@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useState } from 'react';
 import { Plus, Minus, HelpCircle } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
+import { useEditablePageContent } from '@/components/InlineContentEditor';
 
 const faqsFa = [
   {
@@ -55,7 +56,39 @@ const faqsEn = [
 export default function FAQPage() {
   const { locale } = useLocale();
   const isEnglish = locale === 'en';
-  const faqs = isEnglish ? faqsEn : faqsFa;
+  const defaults = isEnglish ? {
+    titleStart: 'Frequently ', titleEnd: 'Asked Questions', subtitle: 'Answers to common questions about our platform and services.',
+    ...Object.fromEntries(faqsEn.flatMap((faq, index) => [[`faq${index + 1}Question`, faq.question], [`faq${index + 1}Answer`, faq.answer]])),
+    contactTitle: 'Still have questions?', contactText: 'If you did not find your answer, contact our support team.',
+  } : {
+    titleStart: 'سوالات ', titleEnd: 'متداول', subtitle: 'پاسخ پرسش‌های رایج درباره پلتفرم و خدمات ما.',
+    ...Object.fromEntries(faqsFa.flatMap((faq, index) => [[`faq${index + 1}Question`, faq.question], [`faq${index + 1}Answer`, faq.answer]])),
+    contactTitle: 'هنوز سوال دارید؟', contactText: 'اگر پاسخ مورد نظر را پیدا نکردید، با تیم پشتیبانی تماس بگیرید.',
+  };
+  const content = useEditablePageContent('/faq', locale, defaults);
+  useEffect(() => {
+    const registerContent = () => {
+      document.querySelectorAll<HTMLElement>('[data-inline-dynamic="true"]').forEach((node) => {
+        const key = node.dataset.inlineEdit || '';
+        const value = node.textContent || '';
+        const prefix = 'faq';
+        const questionMatch = key.match(/^text-(\d+)-question$/);
+        const answerMatch = key.match(/^text-(\d+)-answer$/);
+        const index = Number((questionMatch || answerMatch)?.[1]);
+        const field = questionMatch ? 'Question' : answerMatch ? 'Answer' : '';
+        if (!field || !Number.isInteger(index)) return;
+        const label = `${prefix} ${index + 1} ${field.toLowerCase()}`;
+        node.dataset.inlineLabel = label;
+        window.dispatchEvent(new CustomEvent('inline-content-register', { detail: { pageKey: '/faq', locale, key: `${prefix}${index + 1}${field}`, label, value } }));
+      });
+    };
+    window.addEventListener('inline-content-ready', registerContent);
+    const timer = window.setTimeout(registerContent, 500);
+    return () => { window.removeEventListener('inline-content-ready', registerContent); window.clearTimeout(timer); };
+  }, [locale]);
+  const faqs = (isEnglish ? faqsEn : faqsFa).map((_, index) => ({
+    question: content[`faq${index + 1}Question`], answer: content[`faq${index + 1}Answer`],
+  }));
 
   return (
     <div className="site-page min-h-screen bg-[#160022] text-white">
@@ -65,16 +98,16 @@ export default function FAQPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h1 className="text-4xl md:text-6xl font-black text-white tracking-tight mb-6">
-              {isEnglish ? 'Frequently ' : 'سوالات '}<span className="text-primary-200">{isEnglish ? 'Asked Questions' : 'متداول'}</span>
+              {content.titleStart}<span className="text-primary-200">{content.titleEnd}</span>
             </h1>
             <p className="text-xl text-slate-300 font-medium">
-              {isEnglish ? 'Answers to common questions about our platform and services.' : 'پاسخ پرسش‌های رایج درباره پلتفرم و خدمات ما.'}
+              {content.subtitle}
             </p>
           </div>
 
           <div className="space-y-4">
             {faqs.map((faq, index) => (
-              <FAQItem key={index} question={faq.question} answer={faq.answer} />
+              <FAQItem key={index} index={index} question={faq.question} answer={faq.answer} />
             ))}
           </div>
 
@@ -82,9 +115,9 @@ export default function FAQPage() {
             <div className="w-16 h-16 bg-primary-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
               <HelpCircle className="w-8 h-8 text-primary-600" />
             </div>
-            <h2 className="text-2xl font-bold text-secondary-900 mb-4">{isEnglish ? 'Still have questions?' : 'هنوز سوال دارید؟'}</h2>
+            <h2 className="text-2xl font-bold text-secondary-900 mb-4">{content.contactTitle}</h2>
             <p className="text-secondary-600 mb-8 max-w-md mx-auto">
-              {isEnglish ? 'If you did not find your answer, contact our support team.' : 'اگر پاسخ مورد نظر را پیدا نکردید، با تیم پشتیبانی تماس بگیرید.'}
+              {content.contactText}
             </p>
             <Button size="lg" className="px-10 h-14">{isEnglish ? 'Contact support' : 'تماس با پشتیبانی'}</Button>
           </div>
@@ -94,7 +127,7 @@ export default function FAQPage() {
   );
 }
 
-function FAQItem({ question, answer }: { question: string; answer: string }) {
+function FAQItem({ index, question, answer }: { index: number; question: string; answer: string }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -106,7 +139,7 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
         onClick={() => setIsOpen(!isOpen)}
         className="w-full flex items-center justify-between p-6 text-right hover:bg-secondary-50 transition-colors"
       >
-        <span className="text-lg font-bold text-secondary-900">{question}</span>
+        <span data-inline-edit={`text-${index}-question`} data-inline-label={`FAQ ${index + 1} question`} data-inline-original={question} data-inline-persistent="true" className="text-lg font-bold text-secondary-900">{question}</span>
         <div className={`p-2 rounded-lg transition-colors ${isOpen ? 'bg-primary-600 text-white' : 'bg-secondary-100 text-secondary-500'}`}>
           {isOpen ? <Minus className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
         </div>
@@ -119,7 +152,7 @@ function FAQItem({ question, answer }: { question: string; answer: string }) {
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.3, ease: 'easeInOut' }}
           >
-            <div className="p-6 pt-0 text-secondary-600 leading-relaxed text-lg border-t border-secondary-50 mt-4">
+            <div data-inline-edit={`text-${index}-answer`} data-inline-label={`FAQ ${index + 1} answer`} data-inline-original={answer} data-inline-persistent="true" className="p-6 pt-0 text-secondary-600 leading-relaxed text-lg border-t border-secondary-50 mt-4">
               {answer}
             </div>
           </motion.div>
