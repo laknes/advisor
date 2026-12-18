@@ -680,9 +680,15 @@ install_app_dependencies() {
   cd "$APP_DIR"
   resolve_node_tools
 
-  log "Cleaning dependency directory before install"
-  # Keep the active .next build available until the replacement build completes and the service restarts.
-  rm -rf "${APP_DIR}/node_modules"
+  local dependency_stage previous_dependencies
+  dependency_stage="${APP_DIR}/node_modules.update-$$"
+  previous_dependencies="${APP_DIR}/node_modules.previous-$$"
+  rm -rf "$dependency_stage" "$previous_dependencies"
+  install -d -o "$APP_USER" -g "$APP_USER" "$dependency_stage"
+  cp -a "${APP_DIR}"/package*.json "$dependency_stage/"
+  if [[ -f "${APP_DIR}/.npmrc" ]]; then
+    cp -a "${APP_DIR}/.npmrc" "$dependency_stage/.npmrc"
+  fi
 
   local npm_status
   local npm_env=(
@@ -697,10 +703,10 @@ install_app_dependencies() {
 
   set +e
   if [[ -f package-lock.json ]]; then
-    sudo -u "$APP_USER" env "${npm_env[@]}" "$NPM_BIN" ci --include=optional --no-audit --no-fund --progress=false
+    sudo -u "$APP_USER" env "${npm_env[@]}" "$NPM_BIN" --prefix "$dependency_stage" ci --include=optional --no-audit --no-fund --progress=false
     npm_status=$?
   else
-    sudo -u "$APP_USER" env "${npm_env[@]}" "$NPM_BIN" install --include=optional --no-audit --no-fund --progress=false
+    sudo -u "$APP_USER" env "${npm_env[@]}" "$NPM_BIN" --prefix "$dependency_stage" install --include=optional --no-audit --no-fund --progress=false
     npm_status=$?
   fi
   set -e
@@ -710,6 +716,14 @@ install_app_dependencies() {
   elif [[ "$npm_status" -ne 0 ]]; then
     die "npm dependency installation failed with exit code ${npm_status}."
   fi
+
+  [[ -d "${dependency_stage}/node_modules" ]] || die "npm completed without creating staged dependencies at ${dependency_stage}/node_modules."
+
+  if [[ -d "${APP_DIR}/node_modules" ]]; then
+    mv "${APP_DIR}/node_modules" "$previous_dependencies"
+  fi
+  mv "${dependency_stage}/node_modules" "${APP_DIR}/node_modules"
+  rm -rf "$dependency_stage" "$previous_dependencies"
 }
 
 test_database_connection() {
@@ -859,6 +873,7 @@ EOF
 restart_existing_service() {
   if systemctl cat "${APP_NAME}.service" >/dev/null 2>&1; then
     log "Refreshing and restarting existing systemd service"
+    systemctl stop "${APP_NAME}.service"
     create_systemd_service
   else
     warn "Systemd service ${APP_NAME}.service was not found; creating it"
@@ -885,18 +900,20 @@ server {
     listen [::]:80;
     server_name ${server_names};
 
-    client_max_body_size 25m;
+    client_max_body_size 90m;
+    proxy_connect_timeout 30s;
+    proxy_send_timeout 120s;
+    proxy_read_timeout 120s;
 
     location / {
         proxy_pass http://127.0.0.1:${PORT};
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_cache_bypass \$http_upgrade;
+        proxy_set_header Connection "";
     }
 }
 EOF
