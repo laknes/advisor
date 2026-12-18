@@ -90,7 +90,9 @@ export function InlineContentEditor({ locale }: { locale: 'fa' | 'en' }) {
   }, [active, locale]);
 
   useEffect(() => {
-    const check = () => setIsAdmin(Boolean(getStoredUser()?.isAdmin && getAuthHeaders().Authorization));
+    const check = () => {
+      setIsAdmin(Boolean(getStoredUser()?.isAdmin && getAuthHeaders().Authorization));
+    };
     check();
     window.addEventListener('auth-changed', check);
     return () => window.removeEventListener('auth-changed', check);
@@ -101,8 +103,10 @@ export function InlineContentEditor({ locale }: { locale: 'fa' | 'en' }) {
       const detail = (event as CustomEvent<{ pageKey: string; locale: string; key: string; label: string; value: string }>).detail;
       if (detail.pageKey !== pageKey || detail.locale !== locale) return;
       const key = `${locale}.${detail.key}`;
-      setItems((current) => current.some((item) => item.key === key) ? current.map((item) => item.key === key ? { ...item, value: detail.value, label: detail.label } : item) : [...current, { key, label: detail.label, value: detail.value, persistent: true }]);
-      setDrafts((current) => ({ ...current, [key]: detail.value }));
+      const saved = ((window as Window & { __inlineSaved?: Record<string, string> }).__inlineSaved || {})[`${pageKey}:${key}`];
+      const value = saved ?? detail.value;
+      setItems((current) => current.some((item) => item.key === key) ? current.map((item) => item.key === key ? { ...item, value, label: detail.label } : item) : [...current, { key, label: detail.label, value, persistent: true }]);
+      setDrafts((current) => ({ ...current, [key]: value }));
     };
     window.addEventListener('inline-content-register', handleRegister);
     return () => window.removeEventListener('inline-content-register', handleRegister);
@@ -159,7 +163,7 @@ export function InlineContentEditor({ locale }: { locale: 'fa' | 'en' }) {
           const original = node.dataset.inlineOriginal ?? node.textContent ?? '';
           const value = saved[`${locale}.${key}`] ?? saved[key] ?? local[key] ?? original;
           const label = node.dataset.inlineLabel || value.slice(0, 38) || `${labels.title} ${index + 1}`;
-          if (node.dataset.inlineDynamic === 'true') return { key, label, value, persistent: true };
+          if (node.dataset.inlineDynamic === 'true') return { key: `${locale}.${key}`, label, value, persistent: true };
           node.textContent = value;
           return { key, label, value, persistent: node.dataset.inlinePersistent === 'true' };
         });
@@ -168,8 +172,9 @@ export function InlineContentEditor({ locale }: { locale: 'fa' | 'en' }) {
         unregister = () => {
           for (const node of Array.from(document.querySelectorAll<HTMLElement>('[data-inline-edit]'))) {
             if (node.dataset.inlineDynamic !== 'true') continue;
-            const key = node.dataset.inlineEdit || '';
-            const value = saved[`${locale}.${key}`] ?? saved[key] ?? local[key] ?? node.dataset.inlineOriginal ?? node.textContent ?? '';
+            const rawKey = node.dataset.inlineEdit || '';
+            const key = `${locale}.${rawKey}`;
+            const value = saved[`${locale}.${rawKey}`] ?? saved[rawKey] ?? local[rawKey] ?? node.dataset.inlineOriginal ?? node.textContent ?? '';
             node.textContent = value;
             const label = node.dataset.inlineLabel || value.slice(0, 38) || labels.title;
             setItems((current) => current.some((item) => item.key === key) ? current : [...current, { key, label, value, persistent: true }]);
@@ -189,9 +194,10 @@ export function InlineContentEditor({ locale }: { locale: 'fa' | 'en' }) {
     const handleClick = (event: MouseEvent) => {
       const target = (event.target as HTMLElement).closest<HTMLElement>('[data-inline-edit]');
       if (!target || target.closest('a,button,input,textarea,select,option')) return;
-      event.preventDefault();
+      event.stopPropagation();
       const index = nodes.indexOf(target);
-      const key = target.dataset.inlineEdit || `item-${index}`;
+      const rawKey = target.dataset.inlineEdit || `item-${index}`;
+      const key = `${locale}.${rawKey}`;
       const value = window.prompt(target.dataset.inlineLabel || labels.title, drafts[key] ?? target.textContent ?? '');
       if (value === null) return;
       const next = value.trim();
@@ -213,7 +219,7 @@ export function InlineContentEditor({ locale }: { locale: 'fa' | 'en' }) {
 
   const cancel = () => {
     for (const node of Array.from(document.querySelectorAll<HTMLElement>('[data-inline-edit]'))) {
-      const key = node.dataset.inlineEdit || '';
+      const key = node.dataset.inlineDynamic === 'true' ? `${locale}.${node.dataset.inlineEdit || ''}` : (node.dataset.inlineEdit || '');
       const item = items.find((entry) => entry.key === key);
       if (item) node.textContent = item.value;
     }
@@ -229,17 +235,24 @@ export function InlineContentEditor({ locale }: { locale: 'fa' | 'en' }) {
         method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           pageKey,
-          values: Object.fromEntries(items.filter((item) => item.persistent).map((item) => [`${locale}.${item.key}`, drafts[item.key] ?? item.value])),
+          values: Object.fromEntries(items.filter((item) => item.persistent).map((item) => [item.key.startsWith(`${locale}.`) ? item.key : `${locale}.${item.key}`, drafts[item.key] ?? item.value])),
         }),
       });
       if (!response.ok) throw new Error('save failed');
       for (const node of Array.from(document.querySelectorAll<HTMLElement>('[data-inline-edit]'))) {
-        const key = node.dataset.inlineEdit || '';
+        const rawKey = node.dataset.inlineEdit || '';
+        const key = node.dataset.inlineDynamic === 'true' ? `${locale}.${rawKey}` : rawKey;
         const value = drafts[key];
         if (value !== undefined) {
           node.textContent = value;
           node.dataset.inlineOriginal = value;
-          if (node.dataset.inlineDynamic === 'true') window.dispatchEvent(new CustomEvent('inline-content-saved', { detail: { pageKey, locale, key, value } }));
+          if (node.dataset.inlineDynamic === 'true') {
+            const registeredKey = key;
+            const overrides = (window as Window & { __inlineSaved?: Record<string, string> }).__inlineSaved || {};
+            overrides[`${pageKey}:${registeredKey}`] = value;
+            (window as Window & { __inlineSaved?: Record<string, string> }).__inlineSaved = overrides;
+            window.dispatchEvent(new CustomEvent('inline-content-saved', { detail: { pageKey, locale, key: registeredKey, value } }));
+          }
         }
       }
       setItems((current) => current.map((item) => ({ ...item, value: drafts[item.key] ?? item.value })));

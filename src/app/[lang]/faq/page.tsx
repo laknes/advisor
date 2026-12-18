@@ -1,9 +1,8 @@
 'use client';
 
-import { Header, Card, CardHeader, CardContent, Button } from '@/components';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useState } from 'react';
-import { Plus, Minus, HelpCircle } from 'lucide-react';
+import { Header, Button } from '@/components';
+import { useEffect } from 'react';
+import { Plus, HelpCircle } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
 import { useEditablePageContent } from '@/components/InlineContentEditor';
 
@@ -67,6 +66,19 @@ export default function FAQPage() {
   };
   const content = useEditablePageContent('/faq', locale, defaults);
   useEffect(() => {
+    const handleSaved = (event: Event) => {
+      const detail = (event as CustomEvent<{ pageKey: string; locale: string; key: string; value: string }>).detail;
+      if (detail.pageKey !== '/faq' || detail.locale !== locale || !detail.key.startsWith('faq')) return;
+      const match = detail.key.match(/^faq(\d+)(Question|Answer)$/);
+      if (!match) return;
+      const field = `faq${match[1]}${match[2]}`;
+      const node = document.querySelector<HTMLElement>(`[data-inline-edit="${locale}.text-${Number(match[1]) - 1}-${match[2] === 'Question' ? 'question' : 'answer'}"]`);
+      if (node) node.textContent = detail.value;
+    };
+    window.addEventListener('inline-content-saved', handleSaved);
+    return () => window.removeEventListener('inline-content-saved', handleSaved);
+  }, [locale]);
+  useEffect(() => {
     const registerContent = () => {
       document.querySelectorAll<HTMLElement>('[data-inline-dynamic="true"]').forEach((node) => {
         const key = node.dataset.inlineEdit || '';
@@ -79,7 +91,10 @@ export default function FAQPage() {
         if (!field || !Number.isInteger(index)) return;
         const label = `${prefix} ${index + 1} ${field.toLowerCase()}`;
         node.dataset.inlineLabel = label;
-        window.dispatchEvent(new CustomEvent('inline-content-register', { detail: { pageKey: '/faq', locale, key: `${prefix}${index + 1}${field}`, label, value } }));
+        const contentKey = `${prefix}${index + 1}${field}`;
+        const saved = ((window as Window & { __inlineSaved?: Record<string, string> }).__inlineSaved || {})[`/faq:${locale}.${contentKey}`];
+        if (saved !== undefined) node.textContent = saved;
+        window.dispatchEvent(new CustomEvent('inline-content-register', { detail: { pageKey: '/faq', locale, key: contentKey, label, value: saved ?? value } }));
       });
     };
     window.addEventListener('inline-content-ready', registerContent);
@@ -105,9 +120,9 @@ export default function FAQPage() {
             </p>
           </div>
 
-          <div className="space-y-4">
+      <div className="space-y-4">
             {faqs.map((faq, index) => (
-              <FAQItem key={index} index={index} question={faq.question} answer={faq.answer} />
+              <FAQItem key={index} index={index} question={faq.question} answer={faq.answer} locale={locale} />
             ))}
           </div>
 
@@ -127,38 +142,17 @@ export default function FAQPage() {
   );
 }
 
-function FAQItem({ index, question, answer }: { index: number; question: string; answer: string }) {
-  const [isOpen, setIsOpen] = useState(false);
-
+function FAQItem({ index, question, answer, locale }: { index: number; question: string; answer: string; locale: 'fa' | 'en' }) {
   return (
-    <motion.div 
-      initial={false}
-      className="glass-surface rounded-2xl shadow-sm overflow-hidden"
-    >
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between p-6 text-right hover:bg-secondary-50 transition-colors"
-      >
-        <span data-inline-edit={`text-${index}-question`} data-inline-label={`FAQ ${index + 1} question`} data-inline-original={question} data-inline-persistent="true" className="text-lg font-bold text-secondary-900">{question}</span>
-        <div className={`p-2 rounded-lg transition-colors ${isOpen ? 'bg-primary-600 text-white' : 'bg-secondary-100 text-secondary-500'}`}>
-          {isOpen ? <Minus className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
-        </div>
-      </button>
-      <AnimatePresence initial={false}>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
-          >
-            <div data-inline-edit={`text-${index}-answer`} data-inline-label={`FAQ ${index + 1} answer`} data-inline-original={answer} data-inline-persistent="true" className="p-6 pt-0 text-secondary-600 leading-relaxed text-lg border-t border-secondary-50 mt-4">
-              {answer}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+    <div className="glass-surface rounded-2xl shadow-sm overflow-hidden">
+      <div className="flex w-full items-center justify-between p-6 text-right">
+        <span data-inline-edit={`text-${index}-question`} data-inline-label={`FAQ ${index + 1} question`} data-inline-original={question} data-inline-persistent="true" data-inline-dynamic="true" className="text-lg font-bold text-secondary-900">{question}</span>
+        <button type="button" aria-expanded="false" aria-label={locale === 'fa' ? 'نمایش پاسخ' : 'Show answer'} className="p-2 rounded-lg bg-secondary-100 text-secondary-500 transition-colors">
+          <Plus className="w-5 h-5" />
+        </button>
+      </div>
+      <div data-inline-edit={`text-${index}-answer`} data-inline-label={`FAQ ${index + 1} answer`} data-inline-original={answer} data-inline-persistent="true" data-inline-dynamic="true" className="p-6 pt-0 text-secondary-600 leading-relaxed text-lg border-t border-secondary-50 mt-4">{answer}</div>
+    </div>
   );
 }
 
