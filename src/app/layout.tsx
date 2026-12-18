@@ -88,7 +88,7 @@ export async function generateMetadata(): Promise<Metadata> {
     const settings = await SettingsService.getPublicSettingsMap();
     const title = String(settings.seo_title || settings.site_name || "سرمایه گذاری موسوی");
     const description = String(settings.seo_description || settings.site_tagline || "پلتفرم حرفه‌ای مشاوره سرمایه‌گذاری و مدیریت پورتفو");
-    const faviconUrl = String(settings.site_favicon_url || "/favicon.ico");
+    const faviconUrl = "/api/site/favicon";
 
     return {
       title,
@@ -104,9 +104,9 @@ export async function generateMetadata(): Promise<Metadata> {
       title: "سرمایه گذاری موسوی",
       description: "پلتفرم حرفه‌ای مشاوره سرمایه‌گذاری و مدیریت پورتفو",
       icons: {
-        icon: "/favicon.ico",
-        shortcut: "/favicon.ico",
-        apple: "/favicon.ico",
+        icon: "/api/site/favicon",
+        shortcut: "/api/site/favicon",
+        apple: "/api/site/favicon",
       },
     };
   }
