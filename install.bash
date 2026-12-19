@@ -39,7 +39,7 @@ SKIP_SSL="${SKIP_SSL:-false}"
 SKIP_NGINX="${SKIP_NGINX:-false}"
 SKIP_SWAP="${SKIP_SWAP:-false}"
 SWAP_SIZE_MB="${SWAP_SIZE_MB:-2048}"
-NODE_MAX_OLD_SPACE_SIZE="${NODE_MAX_OLD_SPACE_SIZE:-768}"
+NODE_MAX_OLD_SPACE_SIZE="${NODE_MAX_OLD_SPACE_SIZE:-1024}"
 DB_RETRY_ATTEMPTS="${DB_RETRY_ATTEMPTS:-4}"
 NON_INTERACTIVE="${NON_INTERACTIVE:-false}"
 MANAGED_POSTGRES="false"
@@ -101,7 +101,7 @@ Options:
   --skip-nginx                Do not install/configure Nginx/Certbot
   --skip-swap                 Do not create a temporary low-memory swap file
   --swap-size-mb MB           Swap size to create on low-memory servers. Default: 2048
-  --node-memory-mb MB         Node heap size for install/build. Default: 768
+  --node-memory-mb MB         Node heap size for install/build. Default: 1024
   --non-interactive           Never prompt; fail if required inputs are missing
   --update                    Update an existing install: keep env/database, apply schema changes, rebuild, restart
   -h, --help                  Show this help
