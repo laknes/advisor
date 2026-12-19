@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'fs/promises';
 import path from 'path';
 import { NextRequest } from 'next/server';
 import { handleError, requireAdmin, successResponse } from '@/server/middleware';
+import { getUploadRoot } from '@/lib/uploadStorage';
 
 const allowedTypes = new Map<string, { extension: string; valid: (bytes: Uint8Array) => boolean }>([
   ['image/jpeg', { extension: 'jpg', valid: (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff }],
@@ -38,12 +39,12 @@ export async function POST(req: NextRequest) {
       return Response.json({ error: 'محتوای فایل با فرمت تصویر اعلام‌شده مطابقت ندارد.' }, { status: 400 });
     }
 
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'site');
+    const uploadDir = path.join(getUploadRoot(), 'site');
     await mkdir(uploadDir, { recursive: true });
     const filename = `${Date.now()}-${randomUUID()}.${fileType.extension}`;
     await writeFile(path.join(uploadDir, filename), bytes, { flag: 'wx' });
 
-    return successResponse({ url: `/uploads/site/${filename}` }, 'Site image uploaded successfully', 201);
+    return successResponse({ url: `/api/uploads/site/${filename}` }, 'Site image uploaded successfully', 201);
   } catch (error) {
     return handleError(error);
   }

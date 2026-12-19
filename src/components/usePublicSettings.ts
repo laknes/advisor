@@ -35,5 +35,6 @@ export function getBrandName(settings: PublicSettings, locale: string) {
 }
 
 export function getBrandLogoUrl(settings: PublicSettings) {
-  return String(settings.site_logo_url || '');
+  const url = String(settings.site_logo_url || '');
+  return url.startsWith('/uploads/site/') ? url.replace('/uploads/site/', '/api/uploads/site/') : url;
 }

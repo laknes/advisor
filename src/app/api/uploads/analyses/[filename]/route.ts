@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { verifyToken } from '@/lib/auth';
 import { AnalysisService } from '@/server/services/AnalysisService';
 import { requireAdmin } from '@/server/middleware';
+import { getUploadRoot } from '@/lib/uploadStorage';
 
 const contentTypes: Record<string, string> = {
   '.gif': 'image/gif',
@@ -24,6 +25,7 @@ function safeFilename(value: string) {
 async function readUpload(filename: string) {
   const safeName = safeFilename(filename);
   const candidates = [
+    path.join(getUploadRoot(), 'analyses', safeName),
     path.join(process.cwd(), 'public', 'uploads', 'analyses', safeName),
     path.join(process.cwd(), 'uploads', 'analyses', safeName),
   ];

@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'fs/promises';
 import path from 'path';
 import { NextRequest } from 'next/server';
 import { handleError, requireAdmin, successResponse } from '@/server/middleware';
+import { getUploadRoot } from '@/lib/uploadStorage';
 
 const allowedTypes = new Map([
   ['image/jpeg', 'jpg'],
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
       return Response.json({ error: 'محتوای فایل با نوع انتخاب‌شده مطابقت ندارد.' }, { status: 400 });
     }
 
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'analyses');
+    const uploadDir = path.join(getUploadRoot(), 'analyses');
     await mkdir(uploadDir, { recursive: true });
 
     const filename = `${Date.now()}-${randomUUID()}.${extension}`;

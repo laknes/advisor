@@ -23,6 +23,7 @@ NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-}"
 JWT_SECRET="${JWT_SECRET:-}"
 OTP_HASH_SECRET="${OTP_HASH_SECRET:-}"
 TRUSTED_PROXY_COUNT="${TRUSTED_PROXY_COUNT:-1}"
+UPLOAD_DIR="${UPLOAD_DIR:-./uploads}"
 DB_NAME="${DB_NAME:-portfolio_advisor}"
 DB_USER="${DB_USER:-portfolio_advisor}"
 DB_PASS="${DB_PASS:-}"
@@ -110,7 +111,7 @@ Options:
 
 Environment overrides:
   DOMAIN, APP_BASE_URL, LETSENCRYPT_EMAIL, ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME, ADMIN_EMAILS,
-  PORT, DATABASE_URL, NEXTAUTH_SECRET, JWT_SECRET, OTP_HASH_SECRET, TRUSTED_PROXY_COUNT, DB_NAME, DB_USER, DB_PASS, STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY,
+  PORT, DATABASE_URL, NEXTAUTH_SECRET, JWT_SECRET, OTP_HASH_SECRET, TRUSTED_PROXY_COUNT, UPLOAD_DIR, DB_NAME, DB_USER, DB_PASS, STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY,
   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SKIP_SWAP, SWAP_SIZE_MB, NODE_MAX_OLD_SPACE_SIZE, DB_RETRY_ATTEMPTS, INSTALL_MODE
 EOF
 }
@@ -521,6 +522,9 @@ validate_inputs() {
   if [[ ! "$TRUSTED_PROXY_COUNT" =~ ^[0-9]+$ || "$TRUSTED_PROXY_COUNT" -lt 1 ]]; then
     die "TRUSTED_PROXY_COUNT must be an integer greater than or equal to 1."
   fi
+  if [[ "$UPLOAD_DIR" == *$'\n'* || "$UPLOAD_DIR" == *$'\r'* ]]; then
+    die "UPLOAD_DIR must be a single path."
+  fi
 
   [[ -d "$APP_DIR" ]] || die "App directory does not exist: $APP_DIR"
   [[ -f "$APP_DIR/package.json" ]] || die "package.json not found in $APP_DIR"
@@ -805,7 +809,7 @@ write_env_files() {
     effective_admin_emails="${ADMIN_EMAIL}"
   fi
 
-  local database_url_q database_url_dotenv_q base_url_q nextauth_secret_q jwt_secret_q otp_hash_secret_q admin_email_q admin_emails_q api_url_q
+  local database_url_q database_url_dotenv_q base_url_q nextauth_secret_q jwt_secret_q otp_hash_secret_q upload_dir_q admin_email_q admin_emails_q api_url_q
   local stripe_public_key_q stripe_secret_key_q smtp_host_q smtp_port_q smtp_user_q smtp_pass_q
   database_url_q="$(shell_quote "$database_url")"
   database_url_dotenv_q="$(dotenv_quote "$database_url")"
@@ -813,6 +817,7 @@ write_env_files() {
   nextauth_secret_q="$(shell_quote "$nextauth_secret")"
   jwt_secret_q="$(shell_quote "$jwt_secret")"
   otp_hash_secret_q="$(shell_quote "$otp_hash_secret")"
+  upload_dir_q="$(shell_quote "$UPLOAD_DIR")"
   admin_email_q="$(shell_quote "$ADMIN_EMAIL")"
   admin_emails_q="$(shell_quote "$effective_admin_emails")"
   api_url_q="$(shell_quote "${base_url}/api")"
@@ -832,6 +837,7 @@ JWT_SECRET=${jwt_secret_q}
 JWT_EXPIRY=7d
 OTP_HASH_SECRET=${otp_hash_secret_q}
 TRUSTED_PROXY_COUNT=${TRUSTED_PROXY_COUNT}
+UPLOAD_DIR=${upload_dir_q}
 ADMIN_EMAIL=${admin_email_q}
 ADMIN_EMAILS=${admin_emails_q}
 NEXT_PUBLIC_API_URL=${api_url_q}
@@ -860,6 +866,9 @@ EOF
     "${APP_DIR}/.env.local" \
     "${APP_DIR}/prisma/.env" || true
   chmod 0600 "${APP_DIR}/.env.production" "${APP_DIR}/.env.local" "${APP_DIR}/prisma/.env"
+  local upload_path
+  if [[ "$UPLOAD_DIR" == /* ]]; then upload_path="$UPLOAD_DIR"; else upload_path="${APP_DIR}/${UPLOAD_DIR#./}"; fi
+  install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$upload_path/site" "$upload_path/analyses"
 }
 
 install_app_dependencies() {

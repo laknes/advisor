@@ -194,6 +194,7 @@ The production admin account is created by `install.bash`. During installation, 
 ## 🔐 Security Features
 
 - Authentication, OTP, password reset, support ticket, and client log endpoints use shared PostgreSQL-backed rate limits. The installer generates `OTP_HASH_SECRET` and configures Nginx to replace forwarded IP headers with the connecting client address. Keep `TRUSTED_PROXY_COUNT=1` for the supplied Nginx setup; only change it when the application is placed behind a known, fixed proxy chain.
+- Set `UPLOAD_DIR` to a persistent server path for site images and analysis media. The default is `./uploads` relative to the application directory; installer updates preserve this directory and its contents.
 
 - User authentication with password hashing
 - Role-based access control (User/Admin)
