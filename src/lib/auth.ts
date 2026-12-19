@@ -3,7 +3,8 @@ import bcryptjs from 'bcryptjs';
 import { prisma } from '@/lib/db';
 
 const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret-key');
-if (process.env.NODE_ENV === 'production' && !JWT_SECRET) {
+const isProductionBuild = process.env.NEXT_PHASE === 'phase-production-build';
+if (process.env.NODE_ENV === 'production' && !isProductionBuild && !JWT_SECRET) {
   throw new Error('JWT_SECRET is required in production. Set it before starting the application.');
 }
 const JWT_EXPIRY = process.env.JWT_EXPIRY || '12h';

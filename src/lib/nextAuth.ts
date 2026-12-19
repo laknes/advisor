@@ -5,7 +5,8 @@ import AppleProvider from 'next-auth/providers/apple';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import GoogleProvider from 'next-auth/providers/google';
 
-if (process.env.NODE_ENV === 'production' && !process.env.NEXTAUTH_SECRET) {
+const isProductionBuild = process.env.NEXT_PHASE === 'phase-production-build';
+if (process.env.NODE_ENV === 'production' && !isProductionBuild && !process.env.NEXTAUTH_SECRET) {
   throw new Error('NEXTAUTH_SECRET is required in production. Set it before starting the application.');
 }
 
