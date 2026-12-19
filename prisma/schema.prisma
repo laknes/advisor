@@ -431,6 +431,7 @@ model ErrorLog {
   code      String?
   userId    String?
   context   Json?
+  dedupeKey String?  @unique
   createdAt DateTime @default(now())
 
   @@index([level, createdAt])

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db';
+import { createHash } from 'node:crypto';
 
 export type LogLevel = 'error' | 'warn' | 'info';
 export type LogSource = 'server' | 'client' | 'process';
@@ -25,6 +26,7 @@ interface ListLogsOptions {
 }
 
 let tableEnsured: Promise<void> | null = null;
+let lastRetentionCleanupAt = 0;
 
 async function ensureTable() {
   await prisma.$executeRaw`
@@ -40,6 +42,7 @@ async function ensureTable() {
       "code" TEXT,
       "userId" TEXT,
       "context" JSONB,
+      "dedupeKey" TEXT,
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
       CONSTRAINT "error_logs_pkey" PRIMARY KEY ("id")
@@ -50,6 +53,9 @@ async function ensureTable() {
   `;
   await prisma.$executeRaw`
     CREATE INDEX IF NOT EXISTS "error_logs_source_createdAt_idx" ON "error_logs"("source", "createdAt")
+  `;
+  await prisma.$executeRaw`
+    CREATE UNIQUE INDEX IF NOT EXISTS "error_logs_dedupeKey_key" ON "error_logs"("dedupeKey")
   `;
 }
 
@@ -80,8 +86,8 @@ export class LogService {
 
     try {
       await ensureTableOnce();
-      await prisma.errorLog.create({
-        data: {
+      const createdAt = new Date();
+      const data = {
           level,
           source,
           message: input.message.slice(0, 4000),
@@ -92,8 +98,24 @@ export class LogService {
           code: input.code || null,
           userId: input.userId || null,
           context: (input.context as never) || undefined,
-        },
-      });
+          ...(source === 'client' ? {
+            dedupeKey: createHash('sha256').update([
+              Math.floor(createdAt.getTime() / 60_000), input.message, input.stack || '', input.route || '',
+            ].join('\0')).digest('hex'),
+          } : {}),
+          createdAt,
+      };
+      if (source === 'client') {
+        await prisma.errorLog.createMany({ data: [data], skipDuplicates: true });
+      } else {
+        await prisma.errorLog.create({ data });
+      }
+
+      if (createdAt.getTime() - lastRetentionCleanupAt >= 24 * 60 * 60 * 1000) {
+        const cutoff = new Date(createdAt.getTime() - 30 * 24 * 60 * 60 * 1000);
+        await prisma.errorLog.deleteMany({ where: { createdAt: { lt: cutoff } } });
+        lastRetentionCleanupAt = createdAt.getTime();
+      }
     } catch (persistError) {
       console.error('[log:persist] Failed to write log entry:', persistError instanceof Error ? persistError.message : persistError);
     }
