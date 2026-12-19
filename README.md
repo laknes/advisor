@@ -137,6 +137,8 @@ NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=your-secret-key-here
 ```
 
+For `install.bash`, do not pass passwords as CLI flags. Set `ADMIN_PASSWORD`/`DB_PASS` in the installer environment or enter values at its secure prompt. The installer writes production environment files with mode `0600` owned by the application user.
+
 4. **Setup database**
 ```bash
 npx prisma migrate dev --name init
