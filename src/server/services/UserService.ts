@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db';
-import { createHash, createHmac, randomInt, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { hashPassword, comparePassword, createToken } from '@/lib/auth';
 import { AppError, ConflictError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 import type { RegisterInput, LoginInput, RequestOtpInput, UpdateProfileInput, VerifyOtpInput, RequestPasswordResetInput, ResetPasswordInput } from '@/lib/validations';
@@ -283,10 +283,16 @@ export class UserService {
         throw new ConflictError('This phone number is already connected to another user');
       }
 
-      const user = await prisma.user.update({
-        where: { id: userId },
-        data: { phone, phoneVerified: true },
-        select: userSessionSelect,
+      const user = await prisma.$transaction(async (tx) => {
+        await tx.user.updateMany({
+          where: { phone, phoneVerified: false, id: { not: userId } },
+          data: { phone: null },
+        });
+        return tx.user.update({
+          where: { id: userId },
+          data: { phone, phoneVerified: true },
+          select: userSessionSelect,
+        });
       });
 
       return { user, token: createToken(user.id, user.email) };
@@ -301,24 +307,8 @@ export class UserService {
     const verifiedUser = await this.findVerifiedUserByPhone(phone);
     if (verifiedUser) return verifiedUser;
 
-    const existing = await prisma.user.findFirst({
-      where: { phone },
-      orderBy: { updatedAt: 'desc' },
-      select: userSessionSelect,
-    });
-
-    if (existing) {
-      if (!existing.phoneVerified) {
-        return prisma.user.update({
-          where: { id: existing.id },
-          data: { phoneVerified: true },
-          select: userSessionSelect,
-        });
-      }
-      return existing;
-    }
-
-    const syntheticEmail = `phone-${phone.replace(/[^\d]/g, '') || Date.now()}@otp.local`;
+    // An unverified phone claim must never grant access to that account.
+    const syntheticEmail = `phone-${phone.replace(/[^\d]/g, '') || 'unknown'}-${randomUUID()}@otp.local`;
     return prisma.user.create({
       data: {
         email: syntheticEmail,
