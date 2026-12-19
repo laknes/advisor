@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db';
-import { createHash, randomInt } from 'crypto';
+import { createHash, createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { hashPassword, comparePassword, createToken } from '@/lib/auth';
 import { AppError, ConflictError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 import type { RegisterInput, LoginInput, RequestOtpInput, UpdateProfileInput, VerifyOtpInput, RequestPasswordResetInput, ResetPasswordInput } from '@/lib/validations';
@@ -7,6 +7,7 @@ import { SettingsService } from './SettingsService';
 import { SmsProviderService } from './SmsProviderService';
 import { createPasswordResetToken, consumePasswordResetToken } from '@/lib/passwordReset';
 import { EmailProviderService } from './EmailProviderService';
+import { consumeRateLimit, isRateLimited, rateLimitKey } from '@/server/rateLimit';
 
 function normalizePhone(phone: string) {
   const normalized = phone
@@ -43,9 +44,15 @@ function normalizePhone(phone: string) {
 }
 
 function hashOtp(phone: string, code: string) {
-  return createHash('sha256')
-    .update(`${phone}:${code}:${process.env.JWT_SECRET || 'fallback-secret'}`)
-    .digest('hex');
+  const secret = process.env.OTP_HASH_SECRET;
+  if (!secret) throw new Error('OTP_HASH_SECRET is required to issue or verify OTP codes.');
+  return createHmac('sha256', secret).update(`${phone}:${code}`).digest('hex');
+}
+
+function safeEqualHex(left: string, right: string) {
+  const leftBuffer = Buffer.from(left, 'hex');
+  const rightBuffer = Buffer.from(right, 'hex');
+  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
 }
 
 function settingNumber(settings: Record<string, unknown>, key: string, fallback: number) {
@@ -171,6 +178,9 @@ export class UserService {
 
     const phone = normalizePhone(input.phone);
     if (phone.length < 6) throw new AppError('Invalid phone number', 400, 'INVALID_PHONE');
+    if (await isRateLimited(rateLimitKey('otp-verify-failed-phone', phone), 5, 15 * 60 * 1000)) {
+      throw new AppError('OTP verification is temporarily locked for this phone number', 429, 'OTP_PHONE_LOCKED');
+    }
 
     const resendSeconds = settingNumber(settings, 'otp_resend_seconds', 60);
     const recentOtp = await prisma.phoneOtp.findFirst({
@@ -227,6 +237,9 @@ export class UserService {
 
     const phone = normalizePhone(input.phone);
     const code = input.code.trim();
+    if (await isRateLimited(rateLimitKey('otp-verify-failed-phone', phone), 5, 15 * 60 * 1000)) {
+      throw new AppError('OTP verification is temporarily locked for this phone number', 429, 'OTP_PHONE_LOCKED');
+    }
     const otp = await prisma.phoneOtp.findFirst({
       where: {
         phone,
@@ -244,19 +257,24 @@ export class UserService {
       throw new AppError('OTP max attempts exceeded', 429, 'OTP_MAX_ATTEMPTS');
     }
 
-    const isValid = otp.codeHash === hashOtp(phone, code);
+    const isValid = safeEqualHex(otp.codeHash, hashOtp(phone, code));
     if (!isValid) {
-      await prisma.phoneOtp.update({
-        where: { id: otp.id },
+      const update = await prisma.phoneOtp.updateMany({
+        where: { id: otp.id, attempts: { lt: otp.maxAttempts }, consumedAt: null, expiresAt: { gt: new Date() } },
         data: { attempts: { increment: 1 } },
       });
+      await consumeRateLimit({ key: rateLimitKey('otp-verify-failed-phone', phone), limit: 5, windowMs: 15 * 60 * 1000 });
+      if (update.count !== 1 || otp.attempts + 1 >= otp.maxAttempts) {
+        throw new AppError('OTP max attempts exceeded', 429, 'OTP_MAX_ATTEMPTS');
+      }
       throw new AppError('OTP code is invalid', 400, 'OTP_INVALID');
     }
 
-    await prisma.phoneOtp.update({
-      where: { id: otp.id },
+    const consumed = await prisma.phoneOtp.updateMany({
+      where: { id: otp.id, codeHash: otp.codeHash, attempts: { lt: otp.maxAttempts }, consumedAt: null, expiresAt: { gt: new Date() } },
       data: { consumedAt: new Date() },
     });
+    if (consumed.count !== 1) throw new AppError('OTP code is expired or invalid', 400, 'OTP_INVALID');
 
     if (input.purpose === 'verify_phone') {
       if (!userId) throw new UnauthorizedError('Login is required to verify phone');

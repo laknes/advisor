@@ -13,6 +13,12 @@ vi.mock('@/server/services/UserService', () => ({
   },
 }));
 
+vi.mock('@/server/rateLimit', () => ({
+  enforceRateLimits: vi.fn().mockResolvedValue(null),
+  getTrustedClientIp: vi.fn().mockReturnValue('127.0.0.1'),
+  rateLimitKey: (scope: string, value: string) => `${scope}:${value}`,
+}));
+
 let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
 beforeAll(() => {

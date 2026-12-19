@@ -375,6 +375,16 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
+model RateLimitBucket {
+  key        String   @id
+  windowStart DateTime
+  count      Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@index([windowStart])
+  @@map("rate_limit_buckets")
+}
+
 model SupportTicket {
   id          String   @id @default(cuid())
   userId      String?

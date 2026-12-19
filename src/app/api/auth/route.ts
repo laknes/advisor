@@ -3,6 +3,7 @@ import { UserService } from '@/server/services/UserService';
 import { RegisterSchema, LoginSchema, RequestOtpSchema, VerifyOtpSchema } from '@/lib/validations';
 import { getAuthPayload, handleError, successResponse } from '@/server/middleware';
 import { formatZodError } from '@/lib/errors';
+import { enforceRateLimits, getTrustedClientIp, rateLimitKey } from '@/server/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,6 +20,11 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const limited = await enforceRateLimits([{
+        key: rateLimitKey('auth-register-ip', getTrustedClientIp(req)), limit: 10, windowMs: 60 * 60 * 1000,
+      }]);
+      if (limited) return limited;
+
       const { user, token } = await UserService.register(result.data);
       return successResponse({ user: { ...user, isAdmin: user.role === 'ADMIN' }, token }, 'User registered successfully', 201);
     }
@@ -33,6 +39,13 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const ip = getTrustedClientIp(req);
+      const limited = await enforceRateLimits([
+        { key: rateLimitKey('auth-login-ip', ip), limit: 20, windowMs: 15 * 60 * 1000 },
+        { key: rateLimitKey('auth-login-email', result.data.email), limit: 10, windowMs: 15 * 60 * 1000 },
+      ]);
+      if (limited) return limited;
+
       const { user, token } = await UserService.login(result.data);
       return successResponse({ user: { ...user, isAdmin: user.role === 'ADMIN' }, token }, 'Logged in successfully');
     }
@@ -46,6 +59,15 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+
+      const ip = getTrustedClientIp(req);
+      const phone = result.data.phone.trim();
+      const limited = await enforceRateLimits([
+        { key: rateLimitKey('otp-request-ip', ip), limit: 20, windowMs: 60 * 60 * 1000 },
+        { key: rateLimitKey('otp-request-phone', phone), limit: 5, windowMs: 60 * 60 * 1000 },
+        { key: rateLimitKey('otp-request-phone-daily', phone), limit: 10, windowMs: 24 * 60 * 60 * 1000 },
+      ]);
+      if (limited) return limited;
 
       let userId: string | undefined;
       try {
@@ -67,6 +89,14 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+
+      const ip = getTrustedClientIp(req);
+      const phone = result.data.phone.trim();
+      const limited = await enforceRateLimits([
+        { key: rateLimitKey('otp-verify-ip', ip), limit: 30, windowMs: 15 * 60 * 1000 },
+        { key: rateLimitKey('otp-verify-phone', phone), limit: 10, windowMs: 15 * 60 * 1000 },
+      ]);
+      if (limited) return limited;
 
       let userId: string | undefined;
       try {

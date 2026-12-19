@@ -21,6 +21,8 @@ PORT_PROVIDED="false"
 DATABASE_URL="${DATABASE_URL:-}"
 NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-}"
 JWT_SECRET="${JWT_SECRET:-}"
+OTP_HASH_SECRET="${OTP_HASH_SECRET:-}"
+TRUSTED_PROXY_COUNT="${TRUSTED_PROXY_COUNT:-1}"
 DB_NAME="${DB_NAME:-portfolio_advisor}"
 DB_USER="${DB_USER:-portfolio_advisor}"
 DB_PASS="${DB_PASS:-}"
@@ -78,7 +80,7 @@ Options:
   --base-url URL              Public app URL for NEXTAUTH_URL. Auto-derived from domain if omitted
   --email EMAIL               Let's Encrypt email address
   --admin-email EMAIL         Initial admin login email
-  --admin-password PASSWORD   Initial admin login password. Prompted securely if omitted
+  --admin-password PASSWORD   Removed for safety; set ADMIN_PASSWORD in the environment or enter it at the prompt
   --admin-name NAME           Initial admin display name. Default: مدیر سیستم
   --admin-emails LIST         Optional comma-separated extra admin emails; admin-email is always included
   --app-dir PATH              App directory. Defaults to directory containing install.bash
@@ -90,7 +92,7 @@ Options:
   --jwt-secret SECRET         Optional existing JWT secret. Auto-generated if omitted
   --db-name NAME              PostgreSQL database name. Default: portfolio_advisor
   --db-user USER              PostgreSQL app user. Default: portfolio_advisor
-  --db-pass PASSWORD          PostgreSQL password. Auto-generated if omitted
+  --db-pass PASSWORD          Removed for safety; set DB_PASS in the environment or enter it at the prompt
   --stripe-public-key KEY     Optional Stripe publishable key
   --stripe-secret-key KEY     Optional Stripe secret key
   --smtp-host HOST            Optional SMTP host
@@ -108,7 +110,7 @@ Options:
 
 Environment overrides:
   DOMAIN, APP_BASE_URL, LETSENCRYPT_EMAIL, ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME, ADMIN_EMAILS,
-  PORT, DATABASE_URL, NEXTAUTH_SECRET, JWT_SECRET, DB_NAME, DB_USER, DB_PASS, STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY,
+  PORT, DATABASE_URL, NEXTAUTH_SECRET, JWT_SECRET, OTP_HASH_SECRET, TRUSTED_PROXY_COUNT, DB_NAME, DB_USER, DB_PASS, STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY,
   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SKIP_SWAP, SWAP_SIZE_MB, NODE_MAX_OLD_SPACE_SIZE, DB_RETRY_ATTEMPTS, INSTALL_MODE
 EOF
 }
@@ -119,7 +121,7 @@ while [[ $# -gt 0 ]]; do
     --base-url) APP_BASE_URL="${2:?Missing value for --base-url}"; shift 2 ;;
     --email) LETSENCRYPT_EMAIL="${2:?Missing value for --email}"; shift 2 ;;
     --admin-email) ADMIN_EMAIL="${2:?Missing value for --admin-email}"; shift 2 ;;
-    --admin-password) ADMIN_PASSWORD="${2:?Missing value for --admin-password}"; shift 2 ;;
+    --admin-password) die "Do not pass passwords on the command line. Set ADMIN_PASSWORD in the environment or enter it at the prompt." ;;
     --admin-name) ADMIN_NAME="${2:?Missing value for --admin-name}"; shift 2 ;;
     --admin-emails) ADMIN_EMAILS="${2:?Missing value for --admin-emails}"; shift 2 ;;
     --app-dir) APP_DIR="${2:?Missing value for --app-dir}"; shift 2 ;;
@@ -130,7 +132,7 @@ while [[ $# -gt 0 ]]; do
     --jwt-secret) JWT_SECRET="${2:?Missing value for --jwt-secret}"; shift 2 ;;
     --db-name) DB_NAME="${2:?Missing value for --db-name}"; shift 2 ;;
     --db-user) DB_USER="${2:?Missing value for --db-user}"; shift 2 ;;
-    --db-pass) DB_PASS="${2:?Missing value for --db-pass}"; shift 2 ;;
+    --db-pass) die "Do not pass passwords on the command line. Set DB_PASS in the environment or enter it at the prompt." ;;
     --stripe-public-key) STRIPE_PUBLIC_KEY="${2:?Missing value for --stripe-public-key}"; shift 2 ;;
     --stripe-secret-key) STRIPE_SECRET_KEY="${2:?Missing value for --stripe-secret-key}"; shift 2 ;;
     --smtp-host) SMTP_HOST="${2:?Missing value for --smtp-host}"; shift 2 ;;
@@ -163,6 +165,8 @@ fi
 DATABASE_URL="${DATABASE_URL:-${INSTALL_DATABASE_URL:-}}"
 NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-${INSTALL_NEXTAUTH_SECRET:-}}"
 JWT_SECRET="${JWT_SECRET:-${INSTALL_JWT_SECRET:-}}"
+OTP_HASH_SECRET="${OTP_HASH_SECRET:-${INSTALL_OTP_HASH_SECRET:-}}"
+TRUSTED_PROXY_COUNT="${TRUSTED_PROXY_COUNT:-${INSTALL_TRUSTED_PROXY_COUNT:-1}}"
 DB_NAME="${DB_NAME:-${INSTALL_DB_NAME:-portfolio_advisor}}"
 DB_USER="${DB_USER:-${INSTALL_DB_USER:-portfolio_advisor}}"
 DB_PASS="${DB_PASS:-${INSTALL_DB_PASS:-}}"
@@ -194,11 +198,14 @@ load_existing_env_for_update() {
   fi
 
   local provided_database_url provided_app_base_url provided_nextauth_secret provided_jwt_secret provided_admin_email provided_admin_emails provided_port
+  local provided_otp_hash_secret provided_trusted_proxy_count
   local provided_stripe_public_key provided_stripe_secret_key provided_smtp_host provided_smtp_port provided_smtp_user provided_smtp_pass
   provided_database_url="$DATABASE_URL"
   provided_app_base_url="$APP_BASE_URL"
   provided_nextauth_secret="$NEXTAUTH_SECRET"
   provided_jwt_secret="$JWT_SECRET"
+  provided_otp_hash_secret="$OTP_HASH_SECRET"
+  provided_trusted_proxy_count="$TRUSTED_PROXY_COUNT"
   provided_admin_email="$ADMIN_EMAIL"
   provided_admin_emails="$ADMIN_EMAILS"
   provided_port="$PORT"
@@ -225,6 +232,8 @@ load_existing_env_for_update() {
   fi
   NEXTAUTH_SECRET="${provided_nextauth_secret:-${NEXTAUTH_SECRET:-}}"
   JWT_SECRET="${provided_jwt_secret:-${JWT_SECRET:-}}"
+  OTP_HASH_SECRET="${provided_otp_hash_secret:-${OTP_HASH_SECRET:-}}"
+  TRUSTED_PROXY_COUNT="${provided_trusted_proxy_count:-${TRUSTED_PROXY_COUNT:-1}}"
   ADMIN_EMAIL="${provided_admin_email:-${ADMIN_EMAIL:-}}"
   ADMIN_EMAILS="${provided_admin_emails:-${ADMIN_EMAILS:-}}"
   if [[ "$PORT_PROVIDED" == "true" ]]; then
@@ -509,6 +518,10 @@ validate_inputs() {
     die "NODE_MAX_OLD_SPACE_SIZE must be a number greater than or equal to 256."
   fi
 
+  if [[ ! "$TRUSTED_PROXY_COUNT" =~ ^[0-9]+$ || "$TRUSTED_PROXY_COUNT" -lt 1 ]]; then
+    die "TRUSTED_PROXY_COUNT must be an integer greater than or equal to 1."
+  fi
+
   [[ -d "$APP_DIR" ]] || die "App directory does not exist: $APP_DIR"
   [[ -f "$APP_DIR/package.json" ]] || die "package.json not found in $APP_DIR"
   [[ -f "$APP_DIR/prisma/schema.prisma" ]] || die "prisma/schema.prisma not found in $APP_DIR"
@@ -769,11 +782,13 @@ write_env_files() {
     base_url="http://localhost:${PORT}"
   fi
 
-  local nextauth_secret jwt_secret database_url effective_admin_emails
+  local nextauth_secret jwt_secret otp_hash_secret database_url effective_admin_emails
   nextauth_secret="${NEXTAUTH_SECRET:-$(random_secret)}"
   jwt_secret="${JWT_SECRET:-$(random_secret)}"
+  otp_hash_secret="${OTP_HASH_SECRET:-$(random_secret)}"
   NEXTAUTH_SECRET="$nextauth_secret"
   JWT_SECRET="$jwt_secret"
+  OTP_HASH_SECRET="$otp_hash_secret"
   if [[ -n "$DATABASE_URL" ]]; then
     database_url="$DATABASE_URL"
   else
@@ -790,13 +805,14 @@ write_env_files() {
     effective_admin_emails="${ADMIN_EMAIL}"
   fi
 
-  local database_url_q database_url_dotenv_q base_url_q nextauth_secret_q jwt_secret_q admin_email_q admin_emails_q api_url_q
+  local database_url_q database_url_dotenv_q base_url_q nextauth_secret_q jwt_secret_q otp_hash_secret_q admin_email_q admin_emails_q api_url_q
   local stripe_public_key_q stripe_secret_key_q smtp_host_q smtp_port_q smtp_user_q smtp_pass_q
   database_url_q="$(shell_quote "$database_url")"
   database_url_dotenv_q="$(dotenv_quote "$database_url")"
   base_url_q="$(shell_quote "$base_url")"
   nextauth_secret_q="$(shell_quote "$nextauth_secret")"
   jwt_secret_q="$(shell_quote "$jwt_secret")"
+  otp_hash_secret_q="$(shell_quote "$otp_hash_secret")"
   admin_email_q="$(shell_quote "$ADMIN_EMAIL")"
   admin_emails_q="$(shell_quote "$effective_admin_emails")"
   api_url_q="$(shell_quote "${base_url}/api")"
@@ -814,6 +830,8 @@ NEXTAUTH_URL=${base_url_q}
 NEXTAUTH_SECRET=${nextauth_secret_q}
 JWT_SECRET=${jwt_secret_q}
 JWT_EXPIRY=7d
+OTP_HASH_SECRET=${otp_hash_secret_q}
+TRUSTED_PROXY_COUNT=${TRUSTED_PROXY_COUNT}
 ADMIN_EMAIL=${admin_email_q}
 ADMIN_EMAILS=${admin_emails_q}
 NEXT_PUBLIC_API_URL=${api_url_q}
@@ -841,6 +859,7 @@ EOF
     "${APP_DIR}/.env.production" \
     "${APP_DIR}/.env.local" \
     "${APP_DIR}/prisma/.env" || true
+  chmod 0600 "${APP_DIR}/.env.production" "${APP_DIR}/.env.local" "${APP_DIR}/prisma/.env"
 }
 
 install_app_dependencies() {
@@ -1170,7 +1189,7 @@ server {
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Connection "";
     }
@@ -1194,7 +1213,7 @@ server {
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_set_header Connection "";
     }
