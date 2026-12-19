@@ -7,6 +7,7 @@ if (process.env.NODE_ENV === 'production' && !JWT_SECRET) {
   throw new Error('JWT_SECRET is required in production. Set it before starting the application.');
 }
 const JWT_EXPIRY = process.env.JWT_EXPIRY || '12h';
+export const DUMMY_PASSWORD_HASH = '$2a$10$KOlre4.mlxfPxExGYqSpjuUDx/8.53qGL0RAV4rHQN70ID13foV8O';
 
 export interface JWTPayload {
   userId: string;

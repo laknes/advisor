@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db';
 import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from 'crypto';
-import { hashPassword, comparePassword, createToken } from '@/lib/auth';
+import { hashPassword, comparePassword, createToken, DUMMY_PASSWORD_HASH } from '@/lib/auth';
 import { AppError, ConflictError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 import type { RegisterInput, LoginInput, RequestOtpInput, UpdateProfileInput, VerifyOtpInput, RequestPasswordResetInput, ResetPasswordInput } from '@/lib/validations';
 import { SettingsService } from './SettingsService';
@@ -152,6 +152,7 @@ export class UserService {
     });
 
     if (!user) {
+      await comparePassword(password, DUMMY_PASSWORD_HASH);
       throw new UnauthorizedError('نام کاربری یا رمز عبور اشتباه است');
     }
 

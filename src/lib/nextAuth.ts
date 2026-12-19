@@ -1,4 +1,4 @@
-import { comparePassword, hashPassword } from '@/lib/auth';
+import { comparePassword, hashPassword, DUMMY_PASSWORD_HASH } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import type { NextAuthOptions } from 'next-auth';
 import AppleProvider from 'next-auth/providers/apple';
@@ -60,6 +60,7 @@ export const authOptions: NextAuthOptions = {
         });
 
         if (!user || !user.verified) {
+          await comparePassword(password, DUMMY_PASSWORD_HASH);
           return null;
         }
 
