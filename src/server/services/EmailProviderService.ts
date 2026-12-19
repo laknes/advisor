@@ -5,6 +5,7 @@ type PasswordResetPayload = {
   name?: string | null;
   token: string;
 };
+type VerificationPayload = { to: string; name?: string | null; token: string };
 
 function asString(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
@@ -114,7 +115,55 @@ async function sendViaBrevo(payload: PasswordResetPayload): Promise<SendResult> 
   return { ok: true };
 }
 
+function buildVerificationMessage(payload: VerificationPayload) {
+  const url = `${resolveBaseUrl()}/fa/auth/verify-email?token=${encodeURIComponent(payload.token)}&email=${encodeURIComponent(payload.to)}`;
+  return {
+    subject: 'تأیید نشانی ایمیل',
+    text: `${payload.name?.trim() || 'کاربر گرامی'}، برای تأیید ایمیل خود این پیوند را باز کنید: ${url}\nاین پیوند تا ۲۴ ساعت معتبر است.`,
+    html: `<p>برای تأیید نشانی ایمیل خود روی پیوند زیر کلیک کنید:</p><p><a href="${url}">تأیید ایمیل</a></p><p>این پیوند تا ۲۴ ساعت معتبر است.</p>`,
+  };
+}
+
+async function sendVerificationViaResend(payload: VerificationPayload): Promise<SendResult> {
+  const apiKey = asString(process.env.RESEND_API_KEY);
+  if (!apiKey) return { ok: false, error: 'RESEND_API_KEY is not configured' };
+  const message = buildVerificationMessage(payload);
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({ from: resolveFromAddress(), to: [payload.to], ...message }),
+  });
+  return response.ok ? { ok: true } : { ok: false, error: `Resend responded with HTTP ${response.status}` };
+}
+
+async function sendVerificationViaBrevo(payload: VerificationPayload): Promise<SendResult> {
+  const apiKey = asString(process.env.BREVO_API_KEY);
+  if (!apiKey) return { ok: false, error: 'BREVO_API_KEY is not configured' };
+  const message = buildVerificationMessage(payload);
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'api-key': apiKey },
+    body: JSON.stringify({ sender: { email: resolveFromAddress(), name: asString(process.env.EMAIL_FROM_NAME) || 'Portfolio Advisor' }, to: [{ email: payload.to }], subject: message.subject, htmlContent: message.html, textContent: message.text }),
+  });
+  return response.ok ? { ok: true } : { ok: false, error: `Brevo responded with HTTP ${response.status}` };
+}
+
 export class EmailProviderService {
+  static async sendEmailVerification(payload: VerificationPayload) {
+    const provider = asString(process.env.EMAIL_PROVIDER).toLowerCase() || (process.env.NODE_ENV === 'production' ? 'resend' : 'manual');
+    if (provider === 'manual') {
+      if (process.env.NODE_ENV === 'production') console.error('[email-verification] Configure an email provider to deliver verification links.');
+      else if (process.env.DEV_LOG_RESET_TOKEN === 'true') console.info(`[email-verification] ${payload.to} -> ${payload.token}`);
+      return;
+    }
+    try {
+      const result = provider === 'resend'
+        ? await sendVerificationViaResend(payload)
+        : provider === 'brevo' ? await sendVerificationViaBrevo(payload) : { ok: false, error: `Unknown email provider "${provider}"` };
+      if (!result.ok) console.error(`[email-verification:${provider}] send failed for ${payload.to}: ${result.error}`);
+    } catch (error) {
+      console.error(`[email-verification:${provider}] send threw for ${payload.to}:`, error instanceof Error ? error.message : error);
+    }
+  }
+
   static async sendPasswordReset(payload: PasswordResetPayload) {
     const provider = asString(process.env.EMAIL_PROVIDER).toLowerCase() || (process.env.NODE_ENV === 'production' ? 'resend' : 'manual');
 

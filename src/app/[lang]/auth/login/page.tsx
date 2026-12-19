@@ -34,6 +34,8 @@ const isEnglish = locale === 'en';
   const [devCode, setDevCode] = useState('');
   const [otpMessage, setOtpMessage] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [verificationRequired, setVerificationRequired] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState('');
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -107,6 +109,7 @@ const isEnglish = locale === 'en';
       const payload = await response.json();
 
       if (!response.ok) {
+        setVerificationRequired(payload.code === 'EMAIL_NOT_VERIFIED');
         setErrors({ password: payload.error || (isEnglish ? 'Login failed' : 'ورود ناموفق بود') });
         return;
       }
@@ -270,6 +273,13 @@ const isEnglish = locale === 'en';
               <Button fullWidth size="lg" isLoading={isLoading} className="h-[3.25rem] bg-cyan-50 text-slate-950 hover:bg-white">
                 {isEnglish ? 'Sign in' : 'ورود'}
               </Button>
+              {verificationRequired && <div className="text-sm text-white" role="status">
+                <button type="button" className="underline" onClick={async () => {
+                  const response = await fetch('/api/auth?action=resend-verification', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: formData.email }) });
+                  setVerificationNotice(response.ok ? (isEnglish ? 'If verification is needed, a new email has been sent.' : 'در صورت نیاز، ایمیل تازه‌ای ارسال شد.') : (isEnglish ? 'Please wait before trying again.' : 'برای درخواست دوباره کمی صبر کنید.'));
+                }}>{isEnglish ? 'Resend verification email' : 'ارسال دوباره ایمیل تأیید'}</button>
+                {verificationNotice && <p className="mt-2">{verificationNotice}</p>}
+              </div>}
             </FormGroup>
           </form>
         ) : (

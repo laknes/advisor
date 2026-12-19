@@ -7,6 +7,7 @@ import { SettingsService } from './SettingsService';
 import { SmsProviderService } from './SmsProviderService';
 import { createPasswordResetToken, consumePasswordResetToken } from '@/lib/passwordReset';
 import { EmailProviderService } from './EmailProviderService';
+import { consumeEmailVerificationToken, createEmailVerificationToken } from '@/lib/emailVerification';
 import { consumeRateLimit, isRateLimited, rateLimitKey } from '@/server/rateLimit';
 
 function normalizePhone(phone: string) {
@@ -121,10 +122,9 @@ export class UserService {
       },
     });
 
-    // Create token
-    const token = createToken(user.id, user.email);
-
-    return { user, token };
+    const verificationToken = await createEmailVerificationToken(user.id);
+    await EmailProviderService.sendEmailVerification({ to: user.email, name: user.name, token: verificationToken });
+    return { user, token: null };
   }
 
   /**
@@ -162,12 +162,33 @@ export class UserService {
       throw new UnauthorizedError('نام کاربری یا رمز عبور اشتباه است');
     }
 
+    if (!user.verified) throw new AppError('ابتدا ایمیل خود را تأیید کنید', 403, 'EMAIL_NOT_VERIFIED');
+
     // Create token
     const token = createToken(user.id, user.email);
 
     const { password: _, ...userWithoutPassword } = user;
 
     return { user: userWithoutPassword, token };
+  }
+
+  static async resendEmailVerification(emailInput: string) {
+    const email = emailInput.trim().toLowerCase();
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, name: true, verified: true } });
+    if (user && !user.verified) {
+      const token = await createEmailVerificationToken(user.id);
+      await EmailProviderService.sendEmailVerification({ to: user.email, name: user.name, token });
+    }
+    return { success: true };
+  }
+
+  static async verifyEmail(emailInput: string, token: string) {
+    const email = emailInput.trim().toLowerCase();
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, verified: true } });
+    if (!user || user.verified || !(await consumeEmailVerificationToken(user.id, token))) {
+      throw new AppError('پیوند تأیید نامعتبر یا منقضی شده است', 400, 'EMAIL_VERIFICATION_INVALID');
+    }
+    return { verified: true };
   }
 
   static async requestOtp(input: RequestOtpInput, userId?: string) {

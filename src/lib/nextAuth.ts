@@ -50,10 +50,11 @@ export const authOptions: NextAuthOptions = {
             name: true,
             avatar: true,
             password: true,
+            verified: true,
           },
         });
 
-        if (!user) {
+        if (!user || !user.verified) {
           return null;
         }
 
@@ -75,8 +76,11 @@ export const authOptions: NextAuthOptions = {
     signIn: '/en/auth/login',
   },
   callbacks: {
-    async signIn({ account, user }) {
+    async signIn({ account, user, profile }) {
       if ((account?.provider === 'google' || account?.provider === 'apple') && user.email) {
+        const claims = profile as Record<string, unknown> | undefined;
+        const emailIsVerified = claims?.email_verified === true || claims?.email_verified === 'true';
+        if (!emailIsVerified) return false;
         const email = user.email.toLowerCase();
         const existingUser = await prisma.user.findUnique({ where: { email } });
 
@@ -91,6 +95,8 @@ export const authOptions: NextAuthOptions = {
               verified: true,
             },
           });
+        } else if (!existingUser.verified) {
+          await prisma.user.update({ where: { id: existingUser.id }, data: { verified: true } });
         }
       }
 

@@ -2,15 +2,12 @@
 
 import { AuthExperience, Button, Input, FormGroup, SocialAuthButtons } from '@/components';
 import { useLocale } from '@/components/LocaleProvider';
-import { storeAuth } from '@/lib/clientAuth';
 import { evaluatePasswordPolicy } from '@/lib/passwordPolicy';
 import { LockKeyhole, Mail, UserRound } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 export default function SignupPage() {
-  const router = useRouter();
   const { locale } = useLocale();
   const isEnglish = locale === 'en';
   const [formData, setFormData] = useState({
@@ -23,6 +20,8 @@ export default function SignupPage() {
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
   const passwordPolicy = evaluatePasswordPolicy(formData.password);
 
   const strengthLabel = isEnglish
@@ -96,8 +95,7 @@ export default function SignupPage() {
         return;
       }
 
-      storeAuth(payload.data.token, payload.data.user);
-      router.push(`/${locale}/dashboard`);
+      setVerificationSent(true);
     } finally {
       setIsLoading(false);
     }
@@ -113,6 +111,14 @@ export default function SignupPage() {
       }
     >
       <div className="space-y-6 [&_label]:!text-slate-200 [&_.text-secondary-500]:!text-slate-400">
+        {verificationSent && <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-white" role="status">
+          <p>{isEnglish ? 'Account created. Check your email and use the verification link before signing in.' : 'حساب ساخته شد. برای ورود، پیوند تأیید را از ایمیل خود باز کنید.'}</p>
+          <button type="button" className="mt-3 underline" onClick={async () => {
+            const response = await fetch('/api/auth?action=resend-verification', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: formData.email }) });
+            setResendMessage(response.ok ? (isEnglish ? 'If verification is needed, a new email has been sent.' : 'در صورت نیاز، ایمیل تازه‌ای ارسال شد.') : (isEnglish ? 'Please wait before requesting another email.' : 'برای درخواست دوباره کمی صبر کنید.'));
+          }}>{isEnglish ? 'Resend verification email' : 'ارسال دوباره ایمیل تأیید'}</button>
+          {resendMessage && <p className="mt-2">{resendMessage}</p>}
+        </div>}
         <form onSubmit={handleSubmit}>
           <FormGroup className="space-y-4">
             <Input

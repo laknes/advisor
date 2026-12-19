@@ -10,6 +10,30 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const action = req.nextUrl.searchParams.get('action');
 
+    if (action === 'resend-verification') {
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'Invalid email address' }, { status: 400 });
+      const limited = await enforceRateLimits([
+        { key: rateLimitKey('verify-email-resend-ip', getTrustedClientIp(req)), limit: 5, windowMs: 60 * 60 * 1000 },
+        { key: rateLimitKey('verify-email-resend-address', email), limit: 3, windowMs: 60 * 60 * 1000 },
+      ]);
+      if (limited) return limited;
+      await UserService.resendEmailVerification(email);
+      return successResponse({ sent: true }, 'If the account needs verification, an email has been sent');
+    }
+
+    if (action === 'verify-email') {
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const token = typeof body.token === 'string' ? body.token : '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || token.length < 20 || token.length > 200) {
+        return NextResponse.json({ error: 'Invalid verification request' }, { status: 400 });
+      }
+      const limited = await enforceRateLimits([{ key: rateLimitKey('verify-email-ip', getTrustedClientIp(req)), limit: 20, windowMs: 60 * 60 * 1000 }]);
+      if (limited) return limited;
+      const result = await UserService.verifyEmail(email, token);
+      return successResponse(result, 'Email verified');
+    }
+
     if (action === 'register') {
       const result = RegisterSchema.safeParse(body);
       if (!result.success) {
