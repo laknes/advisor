@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { SettingsService } from '@/server/services/SettingsService';
+import { maskAdminSettings, SettingsService } from '@/server/services/SettingsService';
 import { formatZodError } from '@/lib/errors';
 import { handleError, requireAdmin, successResponse } from '@/server/middleware';
 
@@ -16,7 +16,7 @@ const UpdateSettingsSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     await requireAdmin(req);
-    const settings = await SettingsService.getSettings(false);
+    const settings = maskAdminSettings(await SettingsService.getSettings(false));
     return successResponse({ settings });
   } catch (error) {
     return handleError(error);
@@ -42,7 +42,7 @@ export async function PUT(req: NextRequest) {
         value: setting.value,
       })),
     );
-    return successResponse({ settings }, 'Settings updated successfully');
+    return successResponse({ settings: maskAdminSettings(settings) }, 'Settings updated successfully');
   } catch (error) {
     return handleError(error);
   }

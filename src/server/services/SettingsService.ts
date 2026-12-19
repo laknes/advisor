@@ -1,4 +1,60 @@
 import { prisma } from '@/lib/db';
+import { AppError } from '@/lib/errors';
+
+export const PASSWORD_SETTING_MASK = '********';
+
+type SettingDefinition = { key: string; type: string; value?: unknown; isPublic?: boolean };
+type SettingUpdate = { key: string; value: unknown };
+
+export function maskAdminSettings<T extends { key: string; type?: string; value: unknown }>(settings: T[]) {
+  return settings.map((setting) => {
+    if (setting.type !== 'password') return setting;
+    const secretConfigured = typeof setting.value === 'string' && setting.value.length > 0;
+    return { ...setting, value: secretConfigured ? PASSWORD_SETTING_MASK : '', secretConfigured };
+  });
+}
+
+export function prepareSettingUpdates(items: SettingUpdate[], definitions: SettingDefinition[]) {
+  const definitionMap = new Map(definitions.map((definition) => [definition.key, definition]));
+  const seen = new Set<string>();
+  const prepared: SettingUpdate[] = [];
+
+  for (const item of items) {
+    if (seen.has(item.key)) throw new AppError(`Duplicate setting key: ${item.key}`, 400, 'INVALID_SETTING');
+    seen.add(item.key);
+    const definition = definitionMap.get(item.key);
+    if (!definition) throw new AppError(`Unknown setting key: ${item.key}`, 400, 'INVALID_SETTING');
+    if (definition.type === 'password' && item.value === PASSWORD_SETTING_MASK) continue;
+
+    let value = item.value;
+    if (definition.type === 'number' && typeof value === 'string' && value.trim() !== '') value = Number(value);
+    const stringValue = typeof value === 'string' ? value.trim() : '';
+    let valid = false;
+    switch (definition.type) {
+      case 'boolean': valid = typeof value === 'boolean'; break;
+      case 'number': valid = typeof value === 'number' && Number.isFinite(value); break;
+      case 'email': valid = stringValue === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stringValue); break;
+      case 'url': valid = stringValue === '' || isHttpUrl(stringValue); break;
+      case 'image': valid = typeof value === 'string' && value.length <= 2048; break;
+      case 'json': valid = value !== undefined && (() => { try { JSON.stringify(value); return true; } catch { return false; } })(); break;
+      case 'password':
+      case 'text':
+      case 'textarea':
+      case 'select': valid = typeof value === 'string' && value.length <= 10000; break;
+      default: valid = false;
+    }
+    if (!valid) throw new AppError(`Invalid value for setting: ${item.key}`, 400, 'INVALID_SETTING');
+    prepared.push({ key: item.key, value });
+  }
+  return prepared;
+}
+
+function isHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch { return false; }
+}
 
 export const defaultSiteSettings = [
   { key: 'site_name', value: 'سرمایه گذاری موسوی', group: 'general', label: 'نام فارسی سایت', type: 'text', isPublic: true },
@@ -241,14 +297,23 @@ export class SettingsService {
   static async updateSettings(items: Array<{ key: string; value: unknown }>) {
     await this.seedDefaults();
 
-    await prisma.$transaction(
-      items.map((item) =>
+    const keys = [...new Set(items.map((item) => item.key))];
+    const definitions = await prisma.siteSetting.findMany({
+      where: { key: { in: keys } },
+      select: { key: true, type: true, value: true, isPublic: true },
+    });
+    const prepared = prepareSettingUpdates(items, definitions);
+
+    if (prepared.length) {
+      await prisma.$transaction(
+        prepared.map((item) =>
         prisma.siteSetting.update({
           where: { key: item.key },
-          data: { value: item.value as any },
+          data: { value: item.value as never },
         }),
-      ),
-    );
+        ),
+      );
+    }
 
     return this.getSettings(false);
   }
