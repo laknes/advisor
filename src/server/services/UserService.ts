@@ -69,6 +69,7 @@ const userSessionSelect = {
   phoneVerified: true,
   country: true,
   verified: true,
+  role: true,
 } as const;
 
 export class UserService {
@@ -107,6 +108,7 @@ export class UserService {
         phone: true,
         phoneVerified: true,
         country: true,
+        role: true,
         createdAt: true,
       },
     });
@@ -136,6 +138,7 @@ export class UserService {
         phoneVerified: true,
         country: true,
         verified: true,
+        role: true,
       },
     });
 
@@ -339,6 +342,7 @@ export class UserService {
         phoneVerified: true,
         country: true,
         verified: true,
+        role: true,
         nationalId: true,
         birthDate: true,
         address: true,

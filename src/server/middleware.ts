@@ -67,6 +67,7 @@ export async function requireAuth(req: NextRequest) {
       email: true,
       name: true,
       verified: true,
+      role: true,
     },
   });
 
@@ -78,15 +79,15 @@ export async function requireAuth(req: NextRequest) {
 export async function requireAdmin(req: NextRequest) {
   const auth = await requireAuth(req);
 
-  if (!isAdminEmail(auth.user.email)) {
+  if (auth.user.role !== 'ADMIN') {
     throw new ForbiddenError('Admin access required');
   }
 
   return auth;
 }
 
-export function isAdminEmail(email?: string | null) {
-  if (!email) return false;
+export function isAdminEmail(email?: string | null, verified = false) {
+  if (!email || !verified) return false;
 
   const allowlist = (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || '')
     .split(',')

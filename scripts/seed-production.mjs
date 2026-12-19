@@ -150,19 +150,28 @@ async function main() {
 
   if (!skipAdminSeed) {
     const password = await bcryptjs.hash(adminPassword, 10);
+    const existingAdmin = await prisma.user.findUnique({
+      where: { email: adminEmail },
+      select: { id: true, verified: true },
+    });
+
+    if (existingAdmin && !existingAdmin.verified) {
+      throw new Error('Configured admin account exists but is not verified. Verify the email first, then run the production seed again.');
+    }
 
     admin = await prisma.user.upsert({
       where: { email: adminEmail },
       update: {
         password,
         name: adminName,
-        verified: true,
+        role: 'ADMIN',
       },
       create: {
         email: adminEmail,
         password,
         name: adminName,
         verified: true,
+        role: 'ADMIN',
       },
       select: {
         id: true,
