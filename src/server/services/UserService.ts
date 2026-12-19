@@ -165,7 +165,7 @@ export class UserService {
     if (!user.verified) throw new AppError('ابتدا ایمیل خود را تأیید کنید', 403, 'EMAIL_NOT_VERIFIED');
 
     // Create token
-    const token = createToken(user.id, user.email);
+    const token = await createToken(user.id, user.email);
 
     const { password: _, ...userWithoutPassword } = user;
 
@@ -316,11 +316,11 @@ export class UserService {
         });
       });
 
-      return { user, token: createToken(user.id, user.email) };
+      return { user, token: await createToken(user.id, user.email) };
     }
 
     const user = await this.findOrCreateOtpUser(phone);
-    const token = createToken(user.id, user.email);
+    const token = await createToken(user.id, user.email);
     return { user, token };
   }
 
@@ -460,7 +460,7 @@ export class UserService {
     const hashedPassword = await hashPassword(input.password);
     await prisma.user.update({
       where: { id: reset.userId },
-      data: { password: hashedPassword },
+      data: { password: hashedPassword, tokenVersion: { increment: 1 } },
     });
 
     return {
@@ -540,6 +540,12 @@ export class UserService {
     await prisma.user.delete({
       where: { id: userId },
     });
+  }
+
+  static async forceLogout(userId: string) {
+    const result = await prisma.user.updateMany({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
+    if (result.count !== 1) throw new NotFoundError('User');
+    return { success: true };
   }
 
   /**

@@ -30,6 +30,22 @@ afterAll(() => {
 });
 
 describe('POST /api/auth OTP actions', () => {
+  it('sets the session in an HTTP-only cookie and omits the JWT from JSON', async () => {
+    vi.mocked(UserService.login).mockResolvedValueOnce({
+      user: { id: 'user-1', email: 'user@example.com', role: 'USER' } as never,
+      token: 'secret-jwt-token',
+    });
+    const req = new NextRequest('http://localhost:3000/api/auth?action=login', {
+      method: 'POST', body: JSON.stringify({ email: 'user@example.com', password: 'pass' }),
+      headers: { 'content-type': 'application/json' },
+    });
+    const response = await POST(req);
+    const payload = await response.json();
+    expect(response.headers.get('set-cookie')).toContain('HttpOnly');
+    expect(response.headers.get('set-cookie')?.toLowerCase()).toContain('samesite=lax');
+    expect(JSON.stringify(payload)).not.toContain('secret-jwt-token');
+  });
+
   it('returns OTP payload on request-otp success', async () => {
     vi.mocked(UserService.requestOtp).mockResolvedValueOnce({
       phone: '09123456789',

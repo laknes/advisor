@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { MarketService } from '@/server/services/MarketService';
 import { UpdateMarketSchema } from '@/lib/validations';
 import { formatZodError } from '@/lib/errors';
-import { handleError, requireAdmin, successResponse } from '@/server/middleware';
-import { verifyToken } from '@/lib/auth';
+import { getOptionalAuthPayload, handleError, requireAdmin, successResponse } from '@/server/middleware';
 
 export async function GET(
   req: NextRequest,
@@ -11,8 +10,7 @@ export async function GET(
 ) {
   try {
     const { slug } = await params;
-    const token = req.headers.get('authorization')?.replace('Bearer ', '');
-    const userId = token ? verifyToken(token)?.userId : undefined;
+    const userId = (await getOptionalAuthPayload(req))?.userId;
     const market = await MarketService.getMarketBySlug(slug, userId);
     return successResponse({ market });
   } catch (error) {

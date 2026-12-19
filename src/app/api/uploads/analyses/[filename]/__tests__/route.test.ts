@@ -2,13 +2,13 @@ import { NextRequest } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/api/uploads/analyses/[filename]/route';
 
-const { findFirst, canAccessAnalysisId, requireAdmin, access, stat, createReadStream } = vi.hoisted(() => ({
-  findFirst: vi.fn(), canAccessAnalysisId: vi.fn(), requireAdmin: vi.fn(), access: vi.fn(), stat: vi.fn(), createReadStream: vi.fn(),
+const { findFirst, canAccessAnalysisId, requireAdmin, getOptionalAuthPayload, access, stat, createReadStream } = vi.hoisted(() => ({
+  findFirst: vi.fn(), canAccessAnalysisId: vi.fn(), requireAdmin: vi.fn(), getOptionalAuthPayload: vi.fn().mockResolvedValue(null), access: vi.fn(), stat: vi.fn(), createReadStream: vi.fn(),
 }));
 
 vi.mock('@/lib/db', () => ({ prisma: { analysis: { findFirst } } }));
 vi.mock('@/server/services/AnalysisService', () => ({ AnalysisService: { canAccessAnalysisId } }));
-vi.mock('@/server/middleware', () => ({ requireAdmin }));
+vi.mock('@/server/middleware', () => ({ requireAdmin, getOptionalAuthPayload }));
 vi.mock('node:fs/promises', () => ({ access, stat }));
 vi.mock('node:fs', () => ({ createReadStream }));
 
@@ -27,6 +27,7 @@ describe('GET /api/uploads/analyses/[filename]', () => {
   it('streams requested byte ranges and disables caching for protected media', async () => {
     const { Readable } = await import('node:stream');
     findFirst.mockResolvedValueOnce({ id: 'analysis-1', mediaUrl: '/api/uploads/analyses/1-00000000-0000-4000-8000-000000000000.mp4', accessLevel: 'subscription', isLocked: true });
+    getOptionalAuthPayload.mockResolvedValueOnce({ userId: 'user-1' });
     canAccessAnalysisId.mockResolvedValueOnce(true);
     access.mockResolvedValueOnce(undefined);
     stat.mockResolvedValueOnce({ size: 10 });

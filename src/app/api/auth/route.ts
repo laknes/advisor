@@ -4,6 +4,7 @@ import { RegisterSchema, LoginSchema, RequestOtpSchema, VerifyOtpSchema } from '
 import { getAuthPayload, handleError, successResponse } from '@/server/middleware';
 import { formatZodError } from '@/lib/errors';
 import { enforceRateLimits, getTrustedClientIp, rateLimitKey } from '@/server/rateLimit';
+import { setSessionCookie } from '@/lib/sessionCookie';
 
 export async function POST(req: NextRequest) {
   try {
@@ -71,7 +72,7 @@ export async function POST(req: NextRequest) {
       if (limited) return limited;
 
       const { user, token } = await UserService.login(result.data);
-      return successResponse({ user: { ...user, isAdmin: user.role === 'ADMIN' }, token }, 'Logged in successfully');
+      return setSessionCookie(successResponse({ user: { ...user, isAdmin: user.role === 'ADMIN' } }, 'Logged in successfully'), token);
     }
 
     if (action === 'request-otp') {
@@ -130,7 +131,7 @@ export async function POST(req: NextRequest) {
       }
 
       const { user, token } = await UserService.verifyOtp(result.data, userId);
-      return successResponse({ user: { ...user, isAdmin: user.role === 'ADMIN' }, token }, 'OTP verified');
+      return setSessionCookie(successResponse({ user: { ...user, isAdmin: user.role === 'ADMIN' } }, 'OTP verified'), token);
     }
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });

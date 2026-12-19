@@ -1,21 +1,14 @@
 import { NextRequest } from 'next/server';
 import { AnalysisService } from '@/server/services/AnalysisService';
 import { CreateAnalysisSchema } from '@/lib/validations';
-import { handleError, requireAdmin, successResponse } from '@/server/middleware';
+import { getOptionalAuthPayload, handleError, requireAdmin, successResponse } from '@/server/middleware';
 import { formatZodError } from '@/lib/errors';
-import { verifyToken } from '@/lib/auth';
 import { z } from 'zod';
 
 const PaginationSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
 });
-
-const tokenFromRequest = (req: NextRequest) => {
-  const authorization = req.headers.get('authorization');
-  const bearer = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-  return bearer || req.cookies.get('portfolio_advisor_token')?.value || '';
-};
 
 export async function GET(req: NextRequest) {
   try {
@@ -28,8 +21,7 @@ export async function GET(req: NextRequest) {
     });
     if (!pagination.success) return Response.json({ error: 'Invalid pagination parameters' }, { status: 400 });
     const { limit, offset } = pagination.data;
-    const token = tokenFromRequest(req);
-    const userId = token ? verifyToken(token)?.userId : undefined;
+    const userId = (await getOptionalAuthPayload(req))?.userId;
 
     if (marketId) {
       const analyses = await AnalysisService.getAnalysesByMarket(

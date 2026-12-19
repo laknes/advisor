@@ -1,9 +1,8 @@
 import { NextRequest } from 'next/server';
 import { AnalysisService } from '@/server/services/AnalysisService';
 import { UpdateAnalysisSchema } from '@/lib/validations';
-import { handleError, requireAdmin, successResponse } from '@/server/middleware';
+import { getOptionalAuthPayload, handleError, requireAdmin, successResponse } from '@/server/middleware';
 import { formatZodError } from '@/lib/errors';
-import { verifyToken } from '@/lib/auth';
 
 export async function GET(
   req: NextRequest,
@@ -11,8 +10,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const token = req.headers.get('authorization')?.replace('Bearer ', '');
-    const userId = token ? verifyToken(token)?.userId : undefined;
+    const userId = (await getOptionalAuthPayload(req))?.userId;
 
     const analysis = await AnalysisService.getAnalysisById(id, userId);
     return successResponse({ analysis });

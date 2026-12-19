@@ -4,9 +4,8 @@ import { Readable } from 'node:stream';
 import path from 'path';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
-import { verifyToken } from '@/lib/auth';
 import { AnalysisService } from '@/server/services/AnalysisService';
-import { requireAdmin } from '@/server/middleware';
+import { getOptionalAuthPayload, requireAdmin } from '@/server/middleware';
 import { getUploadRoot } from '@/lib/uploadStorage';
 
 const contentTypes: Record<string, string> = {
@@ -52,9 +51,7 @@ export async function GET(
     where: { mediaUrl: { endsWith: safeName } },
     select: { id: true, mediaUrl: true, accessLevel: true, isLocked: true },
   });
-  const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
-    || req.cookies.get('portfolio_advisor_token')?.value;
-  const userId = token ? verifyToken(token)?.userId : undefined;
+  const userId = (await getOptionalAuthPayload(req))?.userId;
 
   if (media) {
     if (!media.mediaUrl?.endsWith(`/api/uploads/analyses/${safeName}`)

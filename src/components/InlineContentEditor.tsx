@@ -91,7 +91,7 @@ export function InlineContentEditor({ locale }: { locale: 'fa' | 'en' }) {
 
   useEffect(() => {
     const check = () => {
-      setIsAdmin(Boolean(getStoredUser()?.isAdmin && getAuthHeaders().Authorization));
+      setIsAdmin(Boolean(getStoredUser()?.isAdmin));
     };
     check();
     window.addEventListener('auth-changed', check);

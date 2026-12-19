@@ -20,7 +20,7 @@ const AppleIcon = () => (
 
 export function SocialAuthButtons() {
   const { locale } = useLocale();
-  const callbackUrl = `/${locale}/dashboard`;
+  const callbackUrl = `/api/auth/session-bridge?next=${encodeURIComponent(`/${locale}/dashboard`)}`;
 
   const handleGoogleLogin = () => {
     signIn('google', { callbackUrl, redirect: true });

@@ -151,7 +151,7 @@ export default function ProfilePage() {
 
     try {
       setIsOtpLoading(true);
-      const data = await apiPost<{ user: ProfileUser; token: string }>('/api/auth?action=verify-otp', {
+      const data = await apiPost<{ user: ProfileUser }>('/api/auth?action=verify-otp', {
         phone: profile.phone,
         code: phoneOtpCode,
         purpose: 'verify_phone',
@@ -163,7 +163,7 @@ export default function ProfilePage() {
       }));
       setPhoneOtpCode('');
       setPhoneDevCode('');
-      storeAuth(data.token, {
+      storeAuth('', {
         id: data.user.id || currentUser?.id,
         email: data.user.email,
         name: data.user.name,

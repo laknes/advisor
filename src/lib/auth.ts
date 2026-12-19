@@ -1,15 +1,17 @@
 import jwt from 'jsonwebtoken';
 import bcryptjs from 'bcryptjs';
+import { prisma } from '@/lib/db';
 
 const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret-key');
 if (process.env.NODE_ENV === 'production' && !JWT_SECRET) {
   throw new Error('JWT_SECRET is required in production. Set it before starting the application.');
 }
-const JWT_EXPIRY = process.env.JWT_EXPIRY || '7d';
+const JWT_EXPIRY = process.env.JWT_EXPIRY || '12h';
 
 export interface JWTPayload {
   userId: string;
   email: string;
+  tokenVersion: number;
   iat?: number;
   exp?: number;
 }
@@ -17,14 +19,18 @@ export interface JWTPayload {
 /**
  * Create JWT token
  */
-export function createToken(userId: string, email: string): string {
+export async function createToken(userId: string, email: string): Promise<string> {
   if (!JWT_SECRET) {
     throw new Error('JWT_SECRET is required');
   }
 
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { tokenVersion: true } });
+  if (!user) throw new Error('Cannot create a token for a missing user.');
+
   const payload: JWTPayload = {
     userId,
     email,
+    tokenVersion: user.tokenVersion,
   };
 
   return jwt.sign(payload, JWT_SECRET, {

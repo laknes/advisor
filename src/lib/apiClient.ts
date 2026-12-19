@@ -1,4 +1,4 @@
-import { getAuthHeaders } from '@/lib/clientAuth';
+import { clearStoredAuth, getAuthHeaders } from '@/lib/clientAuth';
 import { notifyLoadingEnd, notifyLoadingStart } from '@/context/LoadingContext';
 
 type ApiRequestOptions = RequestInit & {
@@ -10,9 +10,10 @@ async function request<T>(url: string, options: ApiRequestOptions = {}): Promise
   if (showGlobalLoading) notifyLoadingStart();
 
   try {
-    const response = await fetch(url, fetchOptions);
+    const response = await fetch(url, { credentials: 'same-origin', ...fetchOptions });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (response.status === 401) clearStoredAuth();
       throw new Error(payload.error || 'Request failed');
     }
 

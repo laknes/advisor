@@ -3,6 +3,27 @@ import { verifyToken } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { LogService } from '@/server/services/LogService';
+import { SESSION_COOKIE_NAME } from '@/lib/sessionCookie';
+
+function requestToken(req: NextRequest) {
+  return req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
+    || req.cookies.get(SESSION_COOKIE_NAME)?.value
+    || null;
+}
+
+function assertSameOriginForCookieMutation(req: NextRequest) {
+  if (!req.cookies.has(SESSION_COOKIE_NAME) || ['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) return;
+  let originHeader = req.headers.get('origin') || '';
+  if (!originHeader && req.headers.get('referer')) {
+    try { originHeader = new URL(req.headers.get('referer')!).origin; } catch { originHeader = ''; }
+  }
+  const requestHost = req.headers.get('host');
+  let originHost = '';
+  try { originHost = new URL(originHeader).host; } catch { /* Missing or malformed origin is rejected below. */ }
+  if (!requestHost || !originHost || originHost.toLowerCase() !== requestHost.toLowerCase()) {
+    throw new ForbiddenError('درخواست بین‌سایتی مجاز نیست');
+  }
+}
 
 export interface AuthRequest extends NextRequest {
   user?: { userId: string; email: string };
@@ -10,7 +31,7 @@ export interface AuthRequest extends NextRequest {
 
 export async function withAuth(req: NextRequest) {
   try {
-    const token = req.headers.get('authorization')?.replace('Bearer ', '');
+    const token = requestToken(req);
 
     if (!token) {
       return NextResponse.json(
@@ -19,6 +40,7 @@ export async function withAuth(req: NextRequest) {
       );
     }
 
+    assertSameOriginForCookieMutation(req);
     const payload = verifyToken(token);
 
     if (!payload) {
@@ -26,6 +48,11 @@ export async function withAuth(req: NextRequest) {
         { error: 'Unauthorized: Invalid token' },
         { status: 401 }
       );
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: payload.userId }, select: { tokenVersion: true } });
+    if (!user || payload.tokenVersion !== user.tokenVersion) {
+      return NextResponse.json({ error: 'Unauthorized: Session expired' }, { status: 401 });
     }
 
     // Attach user to request
@@ -49,13 +76,23 @@ export function forbidden(message = 'Forbidden') {
 }
 
 export function getAuthPayload(req: NextRequest) {
-  const token = req.headers.get('authorization')?.replace('Bearer ', '');
+  assertSameOriginForCookieMutation(req);
+  const token = requestToken(req);
   if (!token) throw new UnauthorizedError('Unauthorized: No token provided');
 
   const payload = verifyToken(token);
   if (!payload) throw new UnauthorizedError('Unauthorized: Invalid token');
 
   return payload;
+}
+
+export async function getOptionalAuthPayload(req: NextRequest) {
+  const token = requestToken(req);
+  if (!token) return null;
+  const payload = verifyToken(token);
+  if (!payload) return null;
+  const user = await prisma.user.findUnique({ where: { id: payload.userId }, select: { tokenVersion: true } });
+  return user && user.tokenVersion === payload.tokenVersion ? payload : null;
 }
 
 export async function requireAuth(req: NextRequest) {
@@ -68,10 +105,12 @@ export async function requireAuth(req: NextRequest) {
       name: true,
       verified: true,
       role: true,
+      tokenVersion: true,
     },
   });
 
   if (!user) throw new UnauthorizedError('Unauthorized: User not found');
+  if (payload.tokenVersion !== user.tokenVersion) throw new UnauthorizedError('Unauthorized: Session expired');
 
   return { payload, user };
 }

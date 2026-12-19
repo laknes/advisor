@@ -52,4 +52,10 @@ describe('OTP phone ownership', () => {
     });
     expect(db.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: { phone, phoneVerified: true } }));
   });
+
+  it('forces all existing sessions to expire by increasing tokenVersion', async () => {
+    db.user.updateMany.mockResolvedValue({ count: 1 });
+    await expect(UserService.forceLogout('user-1')).resolves.toEqual({ success: true });
+    expect(db.user.updateMany).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { tokenVersion: { increment: 1 } } });
+  });
 });

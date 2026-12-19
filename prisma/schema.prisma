@@ -27,6 +27,7 @@ model User {
   country       String?
   verified      Boolean         @default(false)
   role          UserRole        @default(USER)
+  tokenVersion  Int             @default(0)
   nationalId    String?
   birthDate     DateTime?
   address       String?

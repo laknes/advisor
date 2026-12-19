@@ -12,12 +12,13 @@ export interface StoredUser {
 
 export function getStoredToken() {
   if (typeof window === 'undefined') return '';
-  return localStorage.getItem(AUTH_TOKEN_KEY) || '';
+  // Remove legacy readable bearer tokens; the server now owns the session cookie.
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  return getStoredUser() ? 'cookie-session' : '';
 }
 
 export function getAuthHeaders(): Record<string, string> {
-  const token = getStoredToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return {};
 }
 
 export function getStoredUser(): StoredUser | null {
@@ -33,15 +34,16 @@ export function getStoredUser(): StoredUser | null {
   }
 }
 
-export function storeAuth(token: string, user: StoredUser) {
+export function storeAuth(_token: string, user: StoredUser) {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(AUTH_TOKEN_KEY, token);
+  localStorage.removeItem(AUTH_TOKEN_KEY);
   localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
   window.dispatchEvent(new Event('auth-changed'));
 }
 
 export function clearStoredAuth() {
   if (typeof window === 'undefined') return;
+  void fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   localStorage.removeItem(AUTH_TOKEN_KEY);
   localStorage.removeItem(AUTH_USER_KEY);
   window.dispatchEvent(new Event('auth-changed'));
