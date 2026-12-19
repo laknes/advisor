@@ -4,15 +4,31 @@ import { CreateAnalysisSchema } from '@/lib/validations';
 import { handleError, requireAdmin, successResponse } from '@/server/middleware';
 import { formatZodError } from '@/lib/errors';
 import { verifyToken } from '@/lib/auth';
+import { z } from 'zod';
+
+const PaginationSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+const tokenFromRequest = (req: NextRequest) => {
+  const authorization = req.headers.get('authorization');
+  const bearer = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  return bearer || req.cookies.get('portfolio_advisor_token')?.value || '';
+};
 
 export async function GET(req: NextRequest) {
   try {
     const marketId = req.nextUrl.searchParams.get('marketId');
     const timeframe = req.nextUrl.searchParams.get('timeframe');
     const analysisType = req.nextUrl.searchParams.get('type');
-    const limit = parseInt(req.nextUrl.searchParams.get('limit') || '20');
-    const offset = parseInt(req.nextUrl.searchParams.get('offset') || '0');
-    const token = req.headers.get('authorization')?.replace('Bearer ', '');
+    const pagination = PaginationSchema.safeParse({
+      limit: req.nextUrl.searchParams.get('limit') ?? undefined,
+      offset: req.nextUrl.searchParams.get('offset') ?? undefined,
+    });
+    if (!pagination.success) return Response.json({ error: 'Invalid pagination parameters' }, { status: 400 });
+    const { limit, offset } = pagination.data;
+    const token = tokenFromRequest(req);
     const userId = token ? verifyToken(token)?.userId : undefined;
 
     if (marketId) {

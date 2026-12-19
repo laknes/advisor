@@ -107,17 +107,10 @@ export class AnalysisService {
       throw new NotFoundError('Analysis');
     }
 
-    const accessLevel = analysis.accessLevel;
-    const hasAccess = accessLevel === 'public'
-      || (accessLevel === 'login' && Boolean(userId))
-      || (accessLevel === 'subscription' && userId
-        ? await SubscriptionService.hasAccessToMarketAnalysis(userId, analysis.marketId, analysis.requiredSubscription)
-        : false);
+    const hasAccess = await this.hasAnalysisAccess(analysis, userId);
 
     if (!hasAccess) {
-      const publicAnalysis: Partial<typeof analysis> = { ...analysis };
-      delete publicAnalysis.fullContent;
-      return publicAnalysis;
+      return this.stripPaidFields(analysis);
     }
 
     return analysis;
@@ -159,15 +152,33 @@ export class AnalysisService {
   }
 
   private static async applyAccess<T extends { accessLevel: string; marketId: string; requiredSubscription?: string | null }>(analysis: T, userId?: string) {
-    if (analysis.accessLevel === 'public' || (analysis.accessLevel === 'login' && userId)) {
+    if (await this.hasAnalysisAccess(analysis, userId)) {
       return { ...analysis, isLocked: false };
     }
 
-    if (analysis.accessLevel === 'subscription' && userId && await SubscriptionService.hasAccessToMarketAnalysis(userId, analysis.marketId, analysis.requiredSubscription)) {
-      return { ...analysis, isLocked: false };
-    }
+    return { ...this.stripPaidFields(analysis), isLocked: true };
+  }
 
-    return { ...analysis, isLocked: true };
+  private static stripPaidFields<T extends object>(analysis: T) {
+    const visibleFields = ['id', 'market', 'title', 'summary', 'timeframe', 'analysisType', 'publishedAt', 'accessLevel', 'isLocked'];
+    return Object.fromEntries(Object.entries(analysis).filter(([key]) => visibleFields.includes(key))) as Partial<T>;
+  }
+
+  static async hasAnalysisAccess(analysis: { accessLevel: string; marketId: string; requiredSubscription?: string | null }, userId?: string) {
+    if (analysis.accessLevel === 'public') return true;
+    if (analysis.accessLevel === 'login') return Boolean(userId);
+    if (analysis.accessLevel === 'subscription' && userId) {
+      return SubscriptionService.hasAccessToMarketAnalysis(userId, analysis.marketId, analysis.requiredSubscription);
+    }
+    return false;
+  }
+
+  static async canAccessAnalysisId(analysisId: string, userId?: string) {
+    const analysis = await prisma.analysis.findUnique({
+      where: { id: analysisId },
+      select: { accessLevel: true, marketId: true, requiredSubscription: true },
+    });
+    return analysis ? this.hasAnalysisAccess(analysis, userId) : false;
   }
 
   static async updateAnalysis(analysisId: string, input: UpdateAnalysisInput) {

@@ -1,5 +1,10 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
+import { NextRequest } from 'next/server';
+import { prisma } from '@/lib/db';
+import { verifyToken } from '@/lib/auth';
+import { AnalysisService } from '@/server/services/AnalysisService';
+import { requireAdmin } from '@/server/middleware';
 
 const contentTypes: Record<string, string> = {
   '.gif': 'image/gif',
@@ -35,10 +40,32 @@ async function readUpload(filename: string) {
 }
 
 export async function GET(
-  _req: Request,
+  req: NextRequest,
   { params }: { params: Promise<{ filename: string }> },
 ) {
   const { filename } = await params;
+  const safeName = safeFilename(filename);
+  const media = await prisma.analysis.findFirst({
+    where: { mediaUrl: { contains: safeName } },
+    select: { id: true, mediaUrl: true },
+  });
+  const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
+    || req.cookies.get('portfolio_advisor_token')?.value;
+  const userId = token ? verifyToken(token)?.userId : undefined;
+
+  if (media) {
+    if (!media.mediaUrl?.endsWith(`/api/uploads/analyses/${safeName}`)
+      || !await AnalysisService.canAccessAnalysisId(media.id, userId)) {
+      return new Response('Not found', { status: 404 });
+    }
+  } else {
+    try {
+      await requireAdmin(req);
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  }
+
   const file = await readUpload(filename);
 
   if (!file) {
