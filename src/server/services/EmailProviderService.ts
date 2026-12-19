@@ -123,7 +123,9 @@ export class EmailProviderService {
         console.error('[password-reset:manual] Manual password reset delivery is disabled in production. Configure EMAIL_PROVIDER.');
         return;
       }
-      console.info(`[password-reset:manual] ${payload.to} -> ${payload.token}`);
+      if (process.env.DEV_LOG_RESET_TOKEN === 'true') {
+        console.info(`[password-reset:manual] ${payload.to} -> ${payload.token}`);
+      }
       return;
     }
 

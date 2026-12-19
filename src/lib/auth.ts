@@ -2,6 +2,9 @@ import jwt from 'jsonwebtoken';
 import bcryptjs from 'bcryptjs';
 
 const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret-key');
+if (process.env.NODE_ENV === 'production' && !JWT_SECRET) {
+  throw new Error('JWT_SECRET is required in production. Set it before starting the application.');
+}
 const JWT_EXPIRY = process.env.JWT_EXPIRY || '7d';
 
 export interface JWTPayload {

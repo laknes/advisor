@@ -1,33 +1,47 @@
-import { createHash } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
+import { prisma } from '@/lib/db';
 
 const RESET_TTL_MS = 1000 * 60 * 30;
-const resetStore = new Map<string, { userId: string; email: string; expiresAt: number }>();
 
-function buildKey(userId: string, email: string) {
-  return createHash('sha256').update(`${userId}:${email}:${process.env.JWT_SECRET || 'fallback-secret'}`).digest('hex');
+function hashToken(token: string) {
+  return createHash('sha256').update(token).digest('hex');
 }
 
-export function createPasswordResetToken(userId: string, email: string) {
-  const token = createHash('sha256')
-    .update(`${userId}:${email}:${Date.now()}:${Math.random().toString(36).slice(2)}`)
-    .digest('hex')
-    .slice(0, 32);
+export async function createPasswordResetToken(userId: string) {
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = hashToken(token);
+  const expiresAt = new Date(Date.now() + RESET_TTL_MS);
 
-  const expiresAt = Date.now() + RESET_TTL_MS;
-  resetStore.set(token, { userId, email: email.toLowerCase(), expiresAt });
+  await prisma.$transaction(async (tx) => {
+    await tx.passwordResetToken.deleteMany({ where: { userId } });
+    await tx.passwordResetToken.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+    await tx.passwordResetToken.create({ data: { userId, tokenHash, expiresAt } });
+  });
 
   return { token, expiresAt };
 }
 
-export function consumePasswordResetToken(token: string, email: string) {
-  const record = resetStore.get(token);
-  if (!record) return null;
-  if (record.email !== email.toLowerCase()) return null;
-  if (record.expiresAt < Date.now()) {
-    resetStore.delete(token);
-    return null;
-  }
+export async function consumePasswordResetToken(token: string, email: string) {
+  if (!token || token.length > 200) return null;
 
-  resetStore.delete(token);
-  return { userId: record.userId, email: record.email };
+  const tokenHash = hashToken(token);
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash },
+    include: { user: { select: { id: true, email: true } } },
+  });
+  if (!record) return null;
+
+  const expected = Buffer.from(record.tokenHash, 'hex');
+  const supplied = Buffer.from(tokenHash, 'hex');
+  if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return null;
+  if (record.user.email.toLowerCase() !== email.trim().toLowerCase()) return null;
+
+  const now = new Date();
+  const consumed = await prisma.passwordResetToken.updateMany({
+    where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
+    data: { usedAt: now },
+  });
+  if (consumed.count !== 1) return null;
+
+  return { userId: record.user.id, email: record.user.email };
 }

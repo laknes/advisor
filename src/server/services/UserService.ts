@@ -402,26 +402,25 @@ export class UserService {
       };
     }
 
-    const reset = createPasswordResetToken(user.id, email);
+    const reset = await createPasswordResetToken(user.id);
     await EmailProviderService.sendPasswordReset({
       to: user.email,
       name: user.name,
       token: reset.token,
     });
 
-    if (process.env.NODE_ENV !== 'production') {
+    if (process.env.NODE_ENV !== 'production' && process.env.DEV_LOG_RESET_TOKEN === 'true') {
       console.info(`[password-reset] ${email} -> ${reset.token}`);
     }
 
     return {
       message: 'اگر این ایمیل در سیستم ثبت شده باشد، لینک بازیابی رمز عبور برای آن ارسال شده است.',
-      ...(process.env.NODE_ENV !== 'production' ? { token: reset.token } : {}),
     };
   }
 
   static async resetPassword(input: ResetPasswordInput) {
     const email = input.email.trim().toLowerCase();
-    const reset = consumePasswordResetToken(input.token, email);
+    const reset = await consumePasswordResetToken(input.token, email);
 
     if (!reset) {
       throw new AppError('کد بازیابی نامعتبر یا منقضی شده است', 400, 'RESET_TOKEN_INVALID');
