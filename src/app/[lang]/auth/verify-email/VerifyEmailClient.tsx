@@ -10,7 +10,7 @@ export function VerifyEmailClient({ token, email, locale }: { token: string; ema
   async function verify() {
     setLoading(true);
     try {
-      const response = await fetch('/api/auth?action=verify-email', {
+      const response = await fetch('/api/auth/verify-email', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, email }),
       });
       const payload = await response.json();

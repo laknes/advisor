@@ -116,7 +116,7 @@ async function sendViaBrevo(payload: PasswordResetPayload): Promise<SendResult> 
 }
 
 function buildVerificationMessage(payload: VerificationPayload) {
-  const url = `${resolveBaseUrl()}/fa/auth/verify-email?token=${encodeURIComponent(payload.token)}&email=${encodeURIComponent(payload.to)}`;
+  const url = `${resolveBaseUrl()}/api/auth/verify-email?token=${encodeURIComponent(payload.token)}&email=${encodeURIComponent(payload.to)}&lang=fa`;
   return {
     subject: 'تأیید نشانی ایمیل',
     text: `${payload.name?.trim() || 'کاربر گرامی'}، برای تأیید ایمیل خود این پیوند را باز کنید: ${url}\nاین پیوند تا ۲۴ ساعت معتبر است.`,

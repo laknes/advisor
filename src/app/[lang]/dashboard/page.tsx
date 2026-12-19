@@ -41,6 +41,8 @@ export default function DashboardPage() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [analyses, setAnalyses] = useState<Analysis[]>([]);
   const [prices, setPrices] = useState<Price[]>([]);
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');
+  const [verificationNotice, setVerificationNotice] = useState('');
 
   useEffect(() => {
     const storedUser = getStoredUser();
@@ -56,13 +58,15 @@ export default function DashboardPage() {
       apiGet<{ subscriptions: Subscription[] }>('/api/subscriptions', true),
       apiGet<{ analyses: Analysis[] }>('/api/analyses?limit=6'),
       apiGet<{ markets: Array<Market & { prices?: Price[] }> }>('/api/markets'),
+      apiGet<{ user: { email: string; verified: boolean } }>('/api/users/profile', true),
     ]).then((results) => {
       if (!mounted) return;
-      const [portfolioResult, subscriptionsResult, analysesResult, marketsResult] = results;
+      const [portfolioResult, subscriptionsResult, analysesResult, marketsResult, profileResult] = results;
       if (portfolioResult.status === 'fulfilled') setPortfolio(portfolioResult.value.portfolio);
       if (subscriptionsResult.status === 'fulfilled') setSubscriptions(subscriptionsResult.value.subscriptions);
       if (analysesResult.status === 'fulfilled') setAnalyses(analysesResult.value.analyses);
       if (marketsResult.status === 'fulfilled') setPrices(marketsResult.value.markets.flatMap((market) => market.prices ?? []));
+      if (profileResult.status === 'fulfilled' && !profileResult.value.user.verified) setUnverifiedEmail(profileResult.value.user.email);
     });
 
     return () => {
@@ -80,6 +84,19 @@ export default function DashboardPage() {
   return (
     <div className="site-page min-h-screen bg-[#160022] text-white">
       <Header isAuthenticated userName={userName} />
+
+      {unverifiedEmail && <div className="mx-auto mt-4 flex max-w-7xl flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/30 bg-amber-400/10 px-5 py-4 text-sm text-amber-100">
+        <span>{locale === 'en' ? 'Verify your email to unlock subscriptions and account features.' : 'برای فعال شدن اشتراک‌ها و امکانات حساب، ایمیل خود را تأیید کنید.'}</span>
+        <button type="button" className="font-bold underline" onClick={async () => {
+          const response = await fetch('/api/auth?action=resend-verification', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: unverifiedEmail }),
+          });
+          setVerificationNotice(response.ok
+            ? (locale === 'en' ? 'If verification is needed, a new email has been sent.' : 'در صورت نیاز، ایمیل تازه‌ای ارسال شد.')
+            : (locale === 'en' ? 'Please wait before trying again.' : 'برای درخواست دوباره کمی صبر کنید.'));
+        }}>{locale === 'en' ? 'Resend email' : 'ارسال دوباره ایمیل'}</button>
+        {verificationNotice && <span role="status">{verificationNotice}</span>}
+      </div>}
 
       <div className="mx-auto flex max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:px-8">
         <aside className="sticky top-24 hidden h-[calc(100vh-7rem)] w-72 shrink-0 lg:block">
