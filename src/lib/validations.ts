@@ -51,8 +51,10 @@ export const UpdateProfileSchema = z.object({
   nationalId: z.string().optional(),
   birthDate: z.preprocess((value) => value === '' ? undefined : value, z.coerce.date().optional()),
   address: z.string().optional(),
-  avatar: z.string().url('Invalid URL').optional(),
-});
+  avatar: z.string().url('Invalid URL').refine((value) => {
+    try { return new URL(value).protocol === 'https:'; } catch { return false; }
+  }, 'Avatar URL must use HTTPS').optional(),
+}).strict();
 
 // Analysis Schemas
 export const CreateAnalysisSchema = z.object({

@@ -44,6 +44,15 @@ function normalizePhone(phone: string) {
   return digitsOnly;
 }
 
+function normalizeNationalId(value: string) {
+  return value
+    .trim()
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[\s-]+/g, '')
+    .toUpperCase();
+}
+
 function hashOtp(phone: string, code: string) {
   const secret = process.env.OTP_HASH_SECRET;
   if (!secret) throw new Error('OTP_HASH_SECRET is required to issue or verify OTP codes.');
@@ -553,7 +562,14 @@ export class UserService {
    * Update user profile
    */
   static async updateProfile(userId: string, input: UpdateProfileInput) {
-    const normalizedPhone = input.phone ? normalizePhone(input.phone) : input.phone;
+    const normalizedPhone = input.phone !== undefined && input.phone.trim() ? normalizePhone(input.phone) : input.phone;
+    if (normalizedPhone && normalizedPhone.length < 6) throw new AppError('شماره موبایل معتبر نیست', 400, 'INVALID_PHONE');
+    if (input.avatar !== undefined) {
+      let avatarUrl: URL;
+      try { avatarUrl = new URL(input.avatar); } catch { throw new AppError('نشانی تصویر معتبر نیست', 400, 'INVALID_AVATAR_URL'); }
+      if (avatarUrl.protocol !== 'https:') throw new AppError('نشانی تصویر باید HTTPS باشد', 400, 'INVALID_AVATAR_URL');
+    }
+    const normalizedNationalId = input.nationalId === undefined ? undefined : normalizeNationalId(input.nationalId);
     const existing = await prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -576,7 +592,7 @@ export class UserService {
 
     const nextIdentity = {
       phone: normalizedPhone ?? existing.phone,
-      nationalId: input.nationalId ?? existing.nationalId,
+      nationalId: normalizedNationalId ?? existing.nationalId,
       birthDate: input.birthDate ?? existing.birthDate,
       address: input.address ?? existing.address,
     };
@@ -589,7 +605,12 @@ export class UserService {
     const user = await prisma.user.update({
       where: { id: userId },
       data: {
-        ...input,
+        ...(input.name !== undefined && { name: input.name.trim() }),
+        ...(input.avatar !== undefined && { avatar: input.avatar }),
+        ...(input.country !== undefined && { country: input.country.trim() }),
+        ...(input.address !== undefined && { address: input.address.trim() }),
+        ...(input.birthDate !== undefined && { birthDate: input.birthDate }),
+        ...(normalizedNationalId !== undefined && { nationalId: normalizedNationalId }),
         ...(normalizedPhone !== undefined && { phone: normalizedPhone }),
         ...(normalizedPhone !== undefined && normalizedPhone !== existing.phone && { phoneVerified: false }),
         ...(identityStatus && { identityStatus }),
