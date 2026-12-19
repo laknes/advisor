@@ -8,14 +8,14 @@ const passwordSchema = z
 
 // Auth Schemas
 export const RegisterSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: z.string().trim().toLowerCase().email('Invalid email format'),
   password: passwordSchema,
   name: z.string().min(2, 'Name must be at least 2 characters'),
   country: z.string().optional(),
 });
 
 export const LoginSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: z.string().trim().toLowerCase().email('Invalid email format'),
   password: z.string().min(1, 'Password is required'),
 });
 
@@ -31,11 +31,11 @@ export const VerifyOtpSchema = z.object({
 });
 
 export const RequestPasswordResetSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: z.string().trim().toLowerCase().email('Invalid email format'),
 });
 
 export const ResetPasswordSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: z.string().trim().toLowerCase().email('Invalid email format'),
   token: z.string().min(1, 'Reset code is required'),
   password: passwordSchema,
   confirmPassword: z.string().min(8, 'Password confirmation must be at least 8 characters'),
@@ -108,7 +108,7 @@ export const UpdatePriceAlertSchema = CreatePriceAlertSchema.partial();
 // Support Schemas
 export const CreateSupportTicketSchema = z.object({
   name: z.string().min(2, 'Name is required'),
-  email: z.string().email('Invalid email format'),
+  email: z.string().trim().toLowerCase().email('Invalid email format'),
   phone: z.string().optional(),
   subject: z.string().min(3, 'Subject is required'),
   message: z.string().min(10, 'Message must be at least 10 characters'),
@@ -172,7 +172,7 @@ export const CreateDiscountCodeSchema = z.object({
 export const UpdateDiscountCodeSchema = CreateDiscountCodeSchema.partial();
 
 export const CreateAdminUserSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: z.string().trim().toLowerCase().email('Invalid email format'),
   password: passwordSchema,
   name: z.string().min(2, 'Name must be at least 2 characters'),
   country: z.string().optional(),
@@ -181,7 +181,7 @@ export const CreateAdminUserSchema = z.object({
 
 export const UpdateAdminUserSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').optional(),
-  email: z.string().email('Invalid email format').optional(),
+  email: z.string().trim().toLowerCase().email('Invalid email format').optional(),
   phone: z.string().optional(),
   country: z.string().optional(),
   verified: z.boolean().optional(),

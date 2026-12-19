@@ -77,7 +77,8 @@ export class UserService {
    * Register new user
    */
   static async register(input: RegisterInput) {
-    const { email, password, name, country } = input;
+    const email = input.email.trim().toLowerCase();
+    const { password, name, country } = input;
 
     // Check if user exists
     const existingUser = await prisma.user.findUnique({
@@ -123,7 +124,8 @@ export class UserService {
    * Login user
    */
   static async login(input: LoginInput) {
-    const { email, password } = input;
+    const email = input.email.trim().toLowerCase();
+    const { password } = input;
 
     // Find user
     const user = await prisma.user.findUnique({
@@ -438,8 +440,9 @@ export class UserService {
   }
 
   static async createUser(input: { email: string; password: string; name: string; country?: string; verified?: boolean }) {
+    const email = input.email.trim().toLowerCase();
     const existingUser = await prisma.user.findUnique({
-      where: { email: input.email },
+      where: { email },
     });
 
     if (existingUser) {
@@ -450,7 +453,7 @@ export class UserService {
 
     const user = await prisma.user.create({
       data: {
-        email: input.email,
+        email,
         password: hashedPassword,
         name: input.name,
         country: input.country,
@@ -481,9 +484,10 @@ export class UserService {
     address?: string;
     identityStatus?: string;
   }) {
+    const normalizedInput = { ...input, ...(input.email ? { email: input.email.trim().toLowerCase() } : {}) };
     const user = await prisma.user.update({
       where: { id: userId },
-      data: input,
+      data: normalizedInput,
       select: {
         id: true,
         email: true,
