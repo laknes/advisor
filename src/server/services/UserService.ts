@@ -9,6 +9,7 @@ import { createPasswordResetToken, consumePasswordResetToken } from '@/lib/passw
 import { EmailProviderService } from './EmailProviderService';
 import { consumeEmailVerificationToken, createEmailVerificationToken } from '@/lib/emailVerification';
 import { consumeRateLimit, isRateLimited, rateLimitKey } from '@/server/rateLimit';
+import { syncAdminRole } from '@/lib/adminAuth';
 
 function normalizePhone(phone: string) {
   const normalized = phone
@@ -174,10 +175,13 @@ export class UserService {
 
     if (!user.verified) throw new AppError('ابتدا ایمیل خود را تأیید کنید', 403, 'EMAIL_NOT_VERIFIED');
 
+    const syncedRole = await syncAdminRole(user.email, user.verified);
+
     // Create token
     const token = await createToken(user.id, user.email);
 
     const { password: _, ...userWithoutPassword } = user;
+    if (syncedRole) userWithoutPassword.role = syncedRole.role;
 
     return { user: userWithoutPassword, token };
   }
@@ -198,6 +202,7 @@ export class UserService {
     if (!user || user.verified || !(await consumeEmailVerificationToken(user.id, token))) {
       throw new AppError('پیوند تأیید نامعتبر یا منقضی شده است', 400, 'EMAIL_VERIFICATION_INVALID');
     }
+    await syncAdminRole(email, true);
     return { verified: true };
   }
 

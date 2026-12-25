@@ -4,6 +4,7 @@ import type { NextAuthOptions } from 'next-auth';
 import AppleProvider from 'next-auth/providers/apple';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import GoogleProvider from 'next-auth/providers/google';
+import { syncAdminRole } from '@/lib/adminAuth';
 
 const isProductionBuild = process.env.NEXT_PHASE === 'phase-production-build';
 if (process.env.NODE_ENV === 'production' && !isProductionBuild && !process.env.NEXTAUTH_SECRET) {
@@ -105,6 +106,7 @@ export const authOptions: NextAuthOptions = {
         } else if (!existingUser.verified) {
           await prisma.user.update({ where: { id: existingUser.id }, data: { verified: true } });
         }
+        await syncAdminRole(email, true);
       }
 
       return true;

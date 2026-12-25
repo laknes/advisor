@@ -4,6 +4,9 @@ import { prisma } from '@/lib/db';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { LogService } from '@/server/services/LogService';
 import { SESSION_COOKIE_NAME } from '@/lib/sessionCookie';
+import { isAdminEmail } from '@/lib/adminAuth';
+
+export { isAdminEmail };
 
 function requestToken(req: NextRequest) {
   return req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
@@ -123,17 +126,6 @@ export async function requireAdmin(req: NextRequest) {
   }
 
   return auth;
-}
-
-export function isAdminEmail(email?: string | null, verified = false) {
-  if (!email || !verified) return false;
-
-  const allowlist = (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || '')
-    .split(',')
-    .map((item) => item.trim().toLowerCase())
-    .filter(Boolean);
-
-  return allowlist.includes(email.toLowerCase());
 }
 
 export async function handleError(error: any) {
