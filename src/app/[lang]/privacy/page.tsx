@@ -4,10 +4,12 @@ import { Header, Button } from '@/components';
 import { useLocale } from '@/components/LocaleProvider';
 import Link from 'next/link';
 import { useEditablePageContent } from '@/components/InlineContentEditor';
+import { useEditablePageSettings } from '@/components/usePublicSettings';
 
 export default function PrivacyPage() {
   const { locale } = useLocale();
   const isEnglish = locale === 'en';
+  const pageSettings = useEditablePageSettings('privacy', locale);
   const content = useEditablePageContent('/privacy', locale, isEnglish ? {
     title: 'Privacy Policy', section1Title: '1. Introduction', section1Body: 'Mousavi Investment provides a website and services related to portfolio management. This page explains what data we collect and how we protect it when you use our services.',
     section2Title: '2. Data Collection and Use', section2Intro: 'To provide and improve services, we may collect:',
@@ -35,9 +37,12 @@ export default function PrivacyPage() {
           {isEnglish ? 'Back to home' : 'بازگشت به خانه'}
         </Link>
 
-        <h1 className="text-4xl font-bold text-white mb-8">{content.title}</h1>
+        <h1 className="text-4xl font-bold text-white mb-8">{pageSettings.title || content.title}</h1>
 
         <div className="glass-surface rounded-lg p-8 text-secondary-700 shadow-xl prose prose-lg max-w-none space-y-6">
+          {pageSettings.body ? (
+            <div className="whitespace-pre-line">{pageSettings.body}</div>
+          ) : <>
           <section>
             <h2 className="text-2xl font-bold text-secondary-900 mt-8 mb-4">{content.section1Title}</h2>
             <p>
@@ -77,6 +82,7 @@ export default function PrivacyPage() {
               </a>
             </p>
           </section>
+          </>}
         </div>
 
         <div className="mt-12">

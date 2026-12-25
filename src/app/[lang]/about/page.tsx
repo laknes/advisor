@@ -21,6 +21,7 @@ import {
 
 import { Header, Footer, Button, Card } from '@/components';
 import { useLocale } from '@/components/LocaleProvider';
+import { useEditablePageSettings } from '@/components/usePublicSettings';
 
 const fadeInUp = {
   initial: { opacity: 0, y: 22 },
@@ -101,6 +102,7 @@ const trustItems = [
 export default function AboutPage() {
   const { locale } = useLocale();
   const isEnglish = locale === 'en';
+  const pageSettings = useEditablePageSettings('about', locale);
 
   const localizedStats = isEnglish
     ? [
@@ -183,6 +185,16 @@ export default function AboutPage() {
       <Header isAuthenticated={false} />
 
       <main>
+        {pageSettings.body ? (
+          <section className="py-20 md:py-32">
+            <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+              <h1 className="text-4xl font-black leading-tight md:text-6xl">
+                {pageSettings.title || (isEnglish ? 'About Mousavi Investment' : 'درباره سرمایه گذاری موسوی')}
+              </h1>
+              <p className="mt-8 whitespace-pre-line text-lg leading-9 text-slate-300">{pageSettings.body}</p>
+            </div>
+          </section>
+        ) : <>
         <section className="relative overflow-hidden border-b border-white/10 py-16 md:py-24">
           <div className="aurora-grid absolute inset-0 opacity-45" />
           <div className="absolute inset-x-0 top-0 h-80 bg-[radial-gradient(circle_at_top,#8b5cf655,transparent_60%)]" />
@@ -190,8 +202,10 @@ export default function AboutPage() {
           <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-[1.02fr_0.98fr] lg:px-8">
             <motion.div initial="initial" animate="animate" variants={stagger} className="space-y-8 lg:order-2">
               <motion.h1 variants={fadeInUp} className="max-w-4xl text-4xl font-black leading-tight md:text-6xl">
-                {isEnglish ? 'About Mousavi Investment' : 'درباره سرمایه گذاری موسوی'}
-                <span className="block text-primary-100">{isEnglish ? 'Market analysis turned into actionable decisions' : 'تحلیل بازار، تبدیل‌شده به تصمیم قابل اجرا'}</span>
+                {pageSettings.title || <>
+                  {isEnglish ? 'About Mousavi Investment' : 'درباره سرمایه گذاری موسوی'}
+                  <span className="block text-primary-100">{isEnglish ? 'Market analysis turned into actionable decisions' : 'تحلیل بازار، تبدیل‌شده به تصمیم قابل اجرا'}</span>
+                </>}
               </motion.h1>
               <motion.p variants={fadeInUp} className="max-w-3xl text-lg leading-9 text-slate-300">
                 {isEnglish
@@ -356,6 +370,7 @@ export default function AboutPage() {
             </div>
           </div>
         </section>
+        </>}
       </main>
 
       <Footer />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maskAdminSettings, PASSWORD_SETTING_MASK, prepareSettingUpdates } from '@/server/services/SettingsService';
+import { defaultSiteSettings, maskAdminSettings, PASSWORD_SETTING_MASK, prepareSettingUpdates } from '@/server/services/SettingsService';
 
 const definitions = [
   { key: 'otp_enabled', type: 'boolean', value: true },
@@ -9,6 +9,19 @@ const definitions = [
 ];
 
 describe('admin setting validation and secret masking', () => {
+  it('exposes editable page title and body settings in both locales', () => {
+    const pageSettings = defaultSiteSettings.filter((setting) => setting.group === 'pages');
+
+    expect(pageSettings).toHaveLength(24);
+    expect(prepareSettingUpdates([
+      { key: 'page_terms_fa_title', value: 'قوانین تازه' },
+      { key: 'page_terms_fa_body', value: 'بند اول\n\nبند دوم' },
+    ], pageSettings)).toEqual([
+      { key: 'page_terms_fa_title', value: 'قوانین تازه' },
+      { key: 'page_terms_fa_body', value: 'بند اول\n\nبند دوم' },
+    ]);
+  });
+
   it('rejects unknown keys and values that do not match the declared type', () => {
     expect(() => prepareSettingUpdates([{ key: 'unknown', value: 'x' }], definitions)).toThrow(/Unknown setting key/);
     expect(() => prepareSettingUpdates([{ key: 'otp_enabled', value: 'true' }], definitions)).toThrow(/Invalid value/);

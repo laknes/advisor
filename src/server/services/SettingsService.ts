@@ -158,6 +158,19 @@ export const defaultSiteSettings = [
   { key: 'hero_subtitle', value: 'تحلیل‌های تخصصی، مدیریت پورتفو و دیدبان زنده بازار را در یک تجربه فارسی، سریع و شفاف دنبال کنید.', group: 'content', label: 'Hero subtitle', type: 'textarea', isPublic: true },
   { key: 'hero_banner_url', value: '', group: 'content', label: 'Hero banner URL', description: 'آدرس تصویر بنر صفحه اصلی را وارد کنید. برای فایل‌های داخل public از مسیرهایی مثل /images/hero-banner.png استفاده کنید.', type: 'url', isPublic: true },
   { key: 'inline_content_overrides', value: {}, group: 'content', label: 'Inline page content', type: 'json', isPublic: true },
+  ...([
+    { slug: 'terms', fa: 'قوانین و مقررات', en: 'Terms and conditions' },
+    { slug: 'privacy', fa: 'حریم خصوصی', en: 'Privacy policy' },
+    { slug: 'disclaimer', fa: 'سلب مسئولیت', en: 'Disclaimer' },
+    { slug: 'faq', fa: 'سوالات متداول', en: 'Frequently asked questions' },
+    { slug: 'about', fa: 'درباره ما', en: 'About us' },
+    { slug: 'education', fa: 'آموزش', en: 'Education' },
+  ] as const).flatMap(({ slug, fa, en }) => ([
+    { key: `page_${slug}_fa_title`, value: '', group: 'pages', label: `${fa} - عنوان فارسی`, type: 'text', isPublic: true },
+    { key: `page_${slug}_fa_body`, value: '', group: 'pages', label: `${fa} - متن فارسی`, description: 'متن ساده است؛ برای ایجاد پاراگراف، یک خط خالی وارد کنید.', type: 'textarea', isPublic: true },
+    { key: `page_${slug}_en_title`, value: '', group: 'pages', label: `${en} - English title`, type: 'text', isPublic: true },
+    { key: `page_${slug}_en_body`, value: '', group: 'pages', label: `${en} - English content`, description: 'Plain text. Insert a blank line to start a new paragraph.', type: 'textarea', isPublic: true },
+  ])),
   { key: 'seo_title', value: 'سرمایه گذاری موسوی | mousavi invest', group: 'seo', label: 'SEO title', type: 'text', isPublic: true },
   { key: 'seo_description', value: 'Investment advisory, portfolio management, market analysis, and alerts.', group: 'seo', label: 'SEO description', type: 'textarea', isPublic: true },
 ] as const;

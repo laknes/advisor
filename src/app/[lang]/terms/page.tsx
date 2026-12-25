@@ -4,10 +4,12 @@ import { Header, Card, CardContent } from '@/components';
 import { useLocale } from '@/components/LocaleProvider';
 import { ShieldCheck, FileText, Scale } from 'lucide-react';
 import { useEditablePageContent } from '@/components/InlineContentEditor';
+import { useEditablePageSettings } from '@/components/usePublicSettings';
 
 export default function TermsPage() {
   const { locale } = useLocale();
   const isEnglish = locale === 'en';
+  const pageSettings = useEditablePageSettings('terms', locale);
   const content = useEditablePageContent('/terms', locale, isEnglish ? {
     titleStart: 'Terms & ', titleEnd: 'Conditions', updated: 'Last updated: June 8, 2026',
     section1Title: '1. Acceptance of Terms', section1Body: 'By accessing and using Mousavi Investment, you agree to these terms. If you do not agree with any part of these terms, please do not use our services.',
@@ -30,7 +32,7 @@ export default function TermsPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h1 className="text-4xl md:text-6xl font-black text-white tracking-tight mb-6">
-              {content.titleStart}<span className="text-primary-200">{content.titleEnd}</span>
+              {pageSettings.title || <>{content.titleStart}<span className="text-primary-200">{content.titleEnd}</span></>}
             </h1>
             <p className="text-xl text-slate-300 font-medium">
               {content.updated}
@@ -39,6 +41,9 @@ export default function TermsPage() {
 
           <Card className="border-none shadow-xl bg-white overflow-hidden rounded-3xl">
             <CardContent className="p-8 md:p-12 space-y-10">
+              {pageSettings.body ? (
+                <div className="whitespace-pre-line text-lg leading-relaxed text-secondary-600">{pageSettings.body}</div>
+              ) : <>
               <section>
                 <div className="flex items-center gap-3 mb-4">
                   <FileText className="w-6 h-6 text-primary-600" />
@@ -75,6 +80,7 @@ export default function TermsPage() {
                   {content.section4Body}
                 </p>
               </section>
+              </>}
             </CardContent>
           </Card>
         </div>

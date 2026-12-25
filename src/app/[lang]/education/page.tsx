@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, BookOpenCheck, CandlestickChart, GraduationCap, LineChart, ShieldCheck, WalletCards } from 'lucide-react';
 
 import { Button, Card, Footer, Header, useLocale } from '@/components';
+import { useEditablePageSettings } from '@/components/usePublicSettings';
 
 const fadeInUp = {
   initial: { opacity: 0, y: 18 },
@@ -29,6 +30,7 @@ const enLessons = [
 export default function EducationPage() {
   const { locale } = useLocale();
   const isEnglish = locale === 'en';
+  const pageSettings = useEditablePageSettings('education', locale);
   const lessons = isEnglish ? enLessons : faLessons;
 
   return (
@@ -36,6 +38,16 @@ export default function EducationPage() {
       <Header isAuthenticated={false} />
 
       <main>
+        {pageSettings.body ? (
+          <section className="py-20 md:py-32">
+            <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+              <h1 className="text-4xl font-black leading-tight md:text-6xl">
+                {pageSettings.title || (isEnglish ? 'Learn investing with a practical path' : 'آموزش سرمایه‌گذاری با مسیر کاربردی')}
+              </h1>
+              <p className="mt-8 whitespace-pre-line text-lg leading-9 text-slate-300">{pageSettings.body}</p>
+            </div>
+          </section>
+        ) : <>
         <section className="relative overflow-hidden border-b border-white/10 py-16 md:py-24">
           <div className="aurora-grid absolute inset-0 opacity-55" />
           <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -45,7 +57,7 @@ export default function EducationPage() {
                 {isEnglish ? 'Education Center' : 'مرکز آموزش'}
               </div>
               <h1 className="text-4xl font-black leading-tight md:text-6xl">
-                {isEnglish ? 'Learn investing with a practical path' : 'آموزش سرمایه‌گذاری با مسیر کاربردی'}
+                {pageSettings.title || (isEnglish ? 'Learn investing with a practical path' : 'آموزش سرمایه‌گذاری با مسیر کاربردی')}
               </h1>
               <p className="mt-5 max-w-3xl text-base leading-8 text-slate-300 md:text-lg">
                 {isEnglish
@@ -80,6 +92,7 @@ export default function EducationPage() {
             </div>
           </div>
         </section>
+        </>}
       </main>
 
       <Footer />

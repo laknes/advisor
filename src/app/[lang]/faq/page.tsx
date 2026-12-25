@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { Plus, HelpCircle } from 'lucide-react';
 import { useLocale } from '@/components/LocaleProvider';
 import { useEditablePageContent } from '@/components/InlineContentEditor';
+import { useEditablePageSettings } from '@/components/usePublicSettings';
 
 const faqsFa = [
   {
@@ -55,6 +56,7 @@ const faqsEn = [
 export default function FAQPage() {
   const { locale } = useLocale();
   const isEnglish = locale === 'en';
+  const pageSettings = useEditablePageSettings('faq', locale);
   const defaults = isEnglish ? {
     titleStart: 'Frequently ', titleEnd: 'Asked Questions', subtitle: 'Answers to common questions about our platform and services.',
     ...Object.fromEntries(faqsEn.flatMap((faq, index) => [[`faq${index + 1}Question`, faq.question], [`faq${index + 1}Answer`, faq.answer]])),
@@ -113,13 +115,16 @@ export default function FAQPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h1 className="text-4xl md:text-6xl font-black text-white tracking-tight mb-6">
-              {content.titleStart}<span className="text-primary-200">{content.titleEnd}</span>
+              {pageSettings.title || <>{content.titleStart}<span className="text-primary-200">{content.titleEnd}</span></>}
             </h1>
             <p className="text-xl text-slate-300 font-medium">
               {content.subtitle}
             </p>
           </div>
 
+      {pageSettings.body ? (
+        <div className="whitespace-pre-line rounded-2xl bg-white p-8 text-lg leading-relaxed text-secondary-700 shadow-xl">{pageSettings.body}</div>
+      ) : <>
       <div className="space-y-4">
             {faqs.map((faq, index) => (
               <FAQItem key={index} index={index} question={faq.question} answer={faq.answer} locale={locale} />
@@ -136,6 +141,7 @@ export default function FAQPage() {
             </p>
             <Button size="lg" className="px-10 h-14">{isEnglish ? 'Contact support' : 'تماس با پشتیبانی'}</Button>
           </div>
+          </>}
         </div>
       </main>
     </div>

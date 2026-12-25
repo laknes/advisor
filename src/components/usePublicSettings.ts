@@ -27,6 +27,18 @@ export function usePublicSettings() {
   return settings;
 }
 
+export function useEditablePageSettings(page: string, locale: string) {
+  const settings = usePublicSettings();
+  const keyPrefix = `page_${page}_${locale === 'en' ? 'en' : 'fa'}`;
+  const title = settings[`${keyPrefix}_title`];
+  const body = settings[`${keyPrefix}_body`];
+
+  return {
+    title: typeof title === 'string' ? title : '',
+    body: typeof body === 'string' ? body : '',
+  };
+}
+
 export function getBrandName(settings: PublicSettings, locale: string) {
   const localizedName = locale === 'en' ? settings.site_name_en : settings.site_name;
   const fallback = locale === 'en' ? 'mousavi invest' : 'سرمایه گذاری موسوی';

@@ -4,10 +4,12 @@ import { Header, Card, CardContent } from '@/components';
 import { useLocale } from '@/components/LocaleProvider';
 import { AlertTriangle, Info, ShieldAlert } from 'lucide-react';
 import { useEditablePageContent } from '@/components/InlineContentEditor';
+import { useEditablePageSettings } from '@/components/usePublicSettings';
 
 export default function DisclaimerPage() {
   const { locale } = useLocale();
   const isEnglish = locale === 'en';
+  const pageSettings = useEditablePageSettings('disclaimer', locale);
   const content = useEditablePageContent('/disclaimer', locale, isEnglish ? {
     titleStart: 'Risk ', titleEnd: 'Disclaimer', subtitle: 'Please read this financial risk notice carefully.',
     warningTitle: 'High Risk Warning', warningBody: 'Trading in financial markets carries high risk and is not suitable for everyone. You may lose part or all of your initial capital.',
@@ -30,7 +32,7 @@ export default function DisclaimerPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h1 className="text-4xl md:text-6xl font-black text-white tracking-tight mb-6">
-              {content.titleStart}<span className="text-red-300">{content.titleEnd}</span>
+              {pageSettings.title || <>{content.titleStart}<span className="text-red-300">{content.titleEnd}</span></>}
             </h1>
             <p className="text-xl text-slate-300 font-medium">
               {content.subtitle}
@@ -39,6 +41,9 @@ export default function DisclaimerPage() {
 
           <Card className="border-none shadow-xl bg-white overflow-hidden rounded-3xl">
             <CardContent className="p-8 md:p-12 space-y-10">
+              {pageSettings.body ? (
+                <div className="whitespace-pre-line text-lg leading-relaxed text-secondary-600">{pageSettings.body}</div>
+              ) : <>
               <div className="bg-red-50 border-l-4 border-red-500 p-6 rounded-r-2xl mb-10">
                 <div className="flex items-center gap-3 mb-2">
                   <AlertTriangle className="w-6 h-6 text-red-600" />
@@ -75,6 +80,7 @@ export default function DisclaimerPage() {
                   {content.section3Body}
                 </p>
               </section>
+              </>}
             </CardContent>
           </Card>
         </div>
